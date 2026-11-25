@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pencil, Plus, Trash2, ChevronDown, ChevronUp } from 'lucide-react'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react'
 import UserAvatar from '../../../components/UserAvatar.jsx'
+import { FilterField, FilterPanel, SearchField, filterSelectTriggerClass } from '@/components/FilterPanel'
 import UserFormDialog from './UserFormDialog.jsx'
 import {
   Dialog,
@@ -160,6 +160,15 @@ export default function Users() {
     return [...set].filter((p) => p >= 1 && p <= lastPage).sort((a, b) => a - b)
   })()
 
+  const hasActiveFilters = searchInput !== '' || role !== 'ALL ROLES'
+
+  function clearFilters() {
+    setSearchInput('')
+    setSearch('')
+    setRole('ALL ROLES')
+    setPage(1)
+  }
+
   return (
     <div className="min-h-full dot-grid">
       <header className="border-b border-border px-6 lg:px-10 py-5 flex items-center justify-between flex-wrap gap-4">
@@ -185,31 +194,34 @@ export default function Users() {
       </header>
 
       <div className="px-6 lg:px-10 py-8">
-        {/* filter bar */}
-        <div className="flex flex-wrap items-center gap-3 mb-6">
-          <div className="flex items-center bg-card border border-border rounded px-3 py-2 gap-2 flex-1 min-w-[220px]">
-            <MagnifyingGlassIcon className="size-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search by name or email"
-              className="bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground/60 flex-1"
-            />
-          </div>
-          <Select value={role} onValueChange={(value) => { setRole(value); setPage(1) }}>
-            <SelectTrigger className="w-auto h-auto bg-card border-border rounded px-3 py-2.5 text-xs font-mono text-muted-foreground">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {roleOptions.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <FilterPanel hasActiveFilters={hasActiveFilters} onClear={clearFilters}>
+          <SearchField
+            id="users-search"
+            className="sm:col-span-2 lg:col-span-8"
+            value={searchInput}
+            onChange={setSearchInput}
+            onClear={() => {
+              setSearchInput('')
+              setSearch('')
+              setPage(1)
+            }}
+            placeholder="Search by name or email"
+          />
+          <FilterField label="Role" htmlFor="users-role" className="sm:col-span-2 lg:col-span-4">
+            <Select value={role} onValueChange={(value) => { setRole(value); setPage(1) }}>
+              <SelectTrigger id="users-role" className={filterSelectTriggerClass}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {roleOptions.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+        </FilterPanel>
 
         {/* users table */}
         <div className="border border-border bg-card rounded-lg overflow-hidden">

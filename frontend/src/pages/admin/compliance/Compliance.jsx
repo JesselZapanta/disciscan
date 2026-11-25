@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Trash2, ChevronDown, ChevronUp, FileText, CircleCheck } from 'lucide-react'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react'
 import ComplianceStatusDialog from './ComplianceStatusDialog.jsx'
+import { FilterField, FilterPanel, SearchField, filterSelectTriggerClass } from '@/components/FilterPanel'
 import {
   Dialog,
   DialogTrigger,
@@ -17,9 +17,17 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { Button } from '@/components/ui/button'
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table'
 import { useToast } from '@/components/ui/toast'
+import { formatDateTime } from '../../../utils/datetime.js'
 import * as complianceService from '../../../services/admin/compliance'
 
 const statusOptions = ['ALL STATUS', 'Non-Compliant', 'Resolved']
+
+const periodOptions = [
+  { label: 'ALL DATES', value: 'all' },
+  { label: 'DAILY', value: 'daily' },
+  { label: 'WEEKLY', value: 'weekly' },
+  { label: 'MONTHLY', value: 'monthly' },
+]
 
 const statusStyles = {
   'Non-Compliant': { text: 'text-status-flagged', border: 'border-status-flagged/40', bg: 'bg-status-flagged/10', dot: 'bg-status-flagged' },
@@ -60,15 +68,6 @@ function PhotoCell({ photos }) {
   )
 }
 
-function formatDate(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
-}
-
 export default function Compliance() {
   const navigate = useNavigate()
   const [records, setRecords] = useState([])
@@ -77,6 +76,7 @@ export default function Compliance() {
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('ALL STATUS')
+  const [period, setPeriod] = useState('all')
   const [page, setPage] = useState(1)
   const [sortDir, setSortDir] = useState('desc')
   const [total, setTotal] = useState(0)
@@ -104,6 +104,7 @@ export default function Compliance() {
       .listCompliances({
         search,
         status: status === 'ALL STATUS' ? undefined : status,
+        period,
         page,
         per_page: 10,
         sort_dir: sortDir,
@@ -125,7 +126,7 @@ export default function Compliance() {
     return () => {
       cancelled = true
     }
-  }, [search, status, page, sortDir, refreshKey])
+  }, [search, status, period, page, sortDir, refreshKey])
 
   function handleSortToggle() {
     setSortDir((dir) => (dir === 'desc' ? 'asc' : 'desc'))
@@ -184,6 +185,17 @@ export default function Compliance() {
     return [...set].filter((p) => p >= 1 && p <= lastPage).sort((a, b) => a - b)
   })()
 
+  const hasActiveFilters =
+    searchInput !== '' || status !== 'ALL STATUS' || period !== 'all'
+
+  function clearFilters() {
+    setSearchInput('')
+    setSearch('')
+    setStatus('ALL STATUS')
+    setPeriod('all')
+    setPage(1)
+  }
+
   return (
     <div className="min-h-full dot-grid">
       <header className="border-b border-border px-6 lg:px-10 py-5 flex items-center justify-between flex-wrap gap-4">
@@ -200,31 +212,48 @@ export default function Compliance() {
       </header>
 
       <div className="px-6 lg:px-10 py-8">
-        {/* filter bar */}
-        <div className="flex flex-wrap items-center gap-3 mb-6">
-          <div className="flex items-center bg-card border border-border rounded px-3 py-2 gap-2 flex-1 min-w-[220px]">
-            <MagnifyingGlassIcon className="size-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search by room, issue, remarks or recorder"
-              className="bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground/60 flex-1"
-            />
-          </div>
-          <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1) }}>
-            <SelectTrigger className="w-auto h-auto bg-card border-border rounded px-3 py-2.5 text-xs font-mono text-muted-foreground">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {statusOptions.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <FilterPanel hasActiveFilters={hasActiveFilters} onClear={clearFilters}>
+          <SearchField
+            id="compliance-search"
+            className="sm:col-span-2 lg:col-span-6"
+            value={searchInput}
+            onChange={setSearchInput}
+            onClear={() => {
+              setSearchInput('')
+              setSearch('')
+              setPage(1)
+            }}
+            placeholder="Search by room, issue, remarks or recorder"
+          />
+          <FilterField label="Status" htmlFor="compliance-status" className="lg:col-span-3">
+            <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1) }}>
+              <SelectTrigger id="compliance-status" className={filterSelectTriggerClass}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {statusOptions.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+          <FilterField label="Period" htmlFor="compliance-period" className="lg:col-span-3">
+            <Select value={period} onValueChange={(value) => { setPeriod(value); setPage(1) }}>
+              <SelectTrigger id="compliance-period" className={`${filterSelectTriggerClass} uppercase`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {periodOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value} className="uppercase">
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+        </FilterPanel>
 
         {/* compliance table */}
         <div className="border border-border bg-card rounded-lg overflow-hidden">
@@ -239,13 +268,16 @@ export default function Compliance() {
                     className="inline-flex items-center gap-1 h-auto! p-0 hover:text-foreground"
                     title={sortDir === 'desc' ? 'Sorted descending — click for ascending' : 'Sorted ascending — click for descending'}
                   >
-                    ID
+                    Created At
                     {sortDir === 'desc' ? (
                       <ChevronDown className="size-3" />
                     ) : (
                       <ChevronUp className="size-3" />
                     )}
                   </Button>
+                </TableHead>
+                <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
+                  ID
                 </TableHead>
                 <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
                   Room
@@ -258,9 +290,6 @@ export default function Compliance() {
                 </TableHead>
                 <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
                   Recorded By
-                </TableHead>
-                <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
-                  Created At
                 </TableHead>
                 <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
                   Status
@@ -285,6 +314,9 @@ export default function Compliance() {
               ) : (
                 records.map((record) => (
                   <TableRow key={record.id}>
+                    <TableCell className="px-5 py-3.5 whitespace-nowrap font-mono text-xs text-muted-foreground">
+                      {formatDateTime(record.created_at)}
+                    </TableCell>
                     <TableCell className="px-5 py-3.5 font-mono text-xs text-muted-foreground">
                       #{record.id}
                     </TableCell>
@@ -307,9 +339,6 @@ export default function Compliance() {
                     </TableCell>
                     <TableCell className="px-5 py-3.5 font-mono text-xs text-muted-foreground">
                       {record.recorded_by}
-                    </TableCell>
-                    <TableCell className="px-5 py-3.5 font-mono text-xs text-muted-foreground">
-                      {formatDate(record.created_at)}
                     </TableCell>
                     <TableCell className="px-5 py-3.5">
                       <StatusChip status={record.status} />

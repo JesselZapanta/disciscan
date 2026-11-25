@@ -14,8 +14,11 @@ class StudentViolationController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        $sortDir = $request->input('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
+
         $students = Student::query()
             ->with('academicYear')
+            ->withMax('violations as last_violation_at', 'created_at')
             ->whereHas('violations')
             ->withCount(['violations as non_compliant_count' => fn ($query) => $query->where('status', '!=', StudentViolation::STATUS_RESOLVED)])
             ->when($request->filled('search'), function ($query) use ($request): void {
@@ -31,7 +34,9 @@ class StudentViolationController extends Controller
                 });
             })
             ->when($request->filled('academic_year_id'), fn ($query) => $query->where('academic_year_id', $request->integer('academic_year_id')))
-            ->orderBy('id', $request->input('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc')
+            ->violationsDuring($request->input('period'))
+            ->orderBy('last_violation_at', $sortDir)
+            ->orderBy('id', $sortDir)
             ->paginate($request->integer('per_page', 10));
 
         return StudentResource::collection($students);

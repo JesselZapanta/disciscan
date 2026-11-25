@@ -93,7 +93,7 @@ it('returns attendance aggregates for the attendance report', function () {
 it('returns visitor aggregates for the visitors report', function () {
     $admin = reportAdmin();
     $visitor = VisitorRegistration::factory()->create(['fullname' => 'Jane Doe', 'visit_date' => today(), 'status' => 'checked_in', 'purpose' => 'Meeting']);
-    VisitorTimeLog::factory()->create(['visitor_registration_id' => $visitor->id, 'type' => 'in', 'time' => now()->setTime(9, 0)]);
+    VisitorTimeLog::factory()->create(['visitor_registration_id' => $visitor->id, 'type' => 'in', 'time' => now()->setTime(1, 0)]);
 
     $this->withHeaders(apiAs($admin))
         ->getJson('/api/admin/reports/visitors')

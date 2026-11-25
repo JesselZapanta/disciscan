@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, ChevronUp, Eye, UserPlus } from 'lucide-react'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react'
 import VisitorDetailsDialog from './VisitorDetailsDialog.jsx'
+import { FilterField, FilterPanel, SearchField, filterSelectTriggerClass } from '@/components/FilterPanel'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table'
@@ -10,6 +10,13 @@ import { cn } from '@/lib/utils'
 import * as visitorService from '../../../services/guard/visitors'
 
 const statusOptions = ['ALL STATUSES', 'PENDING', 'CHECKED IN', 'CHECKED OUT']
+
+const periodOptions = [
+  { label: 'ALL DATES', value: 'all' },
+  { label: 'DAILY', value: 'daily' },
+  { label: 'WEEKLY', value: 'weekly' },
+  { label: 'MONTHLY', value: 'monthly' },
+]
 
 const statusConfig = {
   pending: { label: 'PENDING', chip: 'text-status-pending border-status-pending/40 bg-status-pending/10', dot: 'bg-status-pending' },
@@ -43,6 +50,13 @@ function formatDate(value) {
   })
 }
 
+function vehicleSummary(visitor) {
+  if (!visitor?.with_vehicle) return 'No vehicle'
+  const driver = visitor.driver_name || 'Self-drive'
+  const passengers = visitor.passenger_count ?? 0
+  return `${visitor.plate_number || '—'} · ${driver} · ${passengers} pax`
+}
+
 export default function Visitors() {
   const [visitors, setVisitors] = useState([])
   const [loading, setLoading] = useState(true)
@@ -50,6 +64,7 @@ export default function Visitors() {
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('ALL STATUSES')
+  const [period, setPeriod] = useState('all')
   const [page, setPage] = useState(1)
   const [sortDir, setSortDir] = useState('desc')
   const [total, setTotal] = useState(0)
@@ -73,6 +88,7 @@ export default function Visitors() {
       .listVisitors({
         search,
         status: status === 'ALL STATUSES' ? undefined : status.toLowerCase(),
+        period,
         page,
         per_page: 10,
         sort_dir: sortDir,
@@ -94,7 +110,7 @@ export default function Visitors() {
     return () => {
       cancelled = true
     }
-  }, [search, status, page, sortDir])
+  }, [search, status, period, page, sortDir])
 
   function handleSortToggle() {
     setSortDir((dir) => (dir === 'desc' ? 'asc' : 'desc'))
@@ -109,6 +125,17 @@ export default function Visitors() {
     const set = new Set([1, page - 1, page, page + 1, lastPage])
     return [...set].filter((p) => p >= 1 && p <= lastPage).sort((a, b) => a - b)
   })()
+
+  const hasActiveFilters =
+    searchInput !== '' || status !== 'ALL STATUSES' || period !== 'all'
+
+  function clearFilters() {
+    setSearchInput('')
+    setSearch('')
+    setStatus('ALL STATUSES')
+    setPeriod('all')
+    setPage(1)
+  }
 
   return (
     <div className="min-h-full dot-grid">
@@ -131,35 +158,54 @@ export default function Visitors() {
       </header>
 
       <div className="px-6 lg:px-10 py-8">
-        {/* filter bar */}
-        <div className="flex flex-wrap items-center gap-3 mb-6">
-          <div className="flex items-center bg-card border border-border rounded px-3 py-2 gap-2 flex-1 min-w-[220px]">
-            <MagnifyingGlassIcon className="size-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search by name or contact number"
-              className="bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground/60 flex-1"
-            />
-          </div>
-          <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1) }}>
-            <SelectTrigger className="w-auto h-auto bg-card border-border rounded px-3 py-2.5 text-xs font-mono text-muted-foreground">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {statusOptions.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <FilterPanel hasActiveFilters={hasActiveFilters} onClear={clearFilters}>
+          <SearchField
+            id="guard-visitors-search"
+            className="sm:col-span-2 lg:col-span-6"
+            value={searchInput}
+            onChange={setSearchInput}
+            onClear={() => {
+              setSearchInput('')
+              setSearch('')
+              setPage(1)
+            }}
+            placeholder="Search by name or contact number"
+          />
+          <FilterField label="Status" htmlFor="guard-visitors-status" className="lg:col-span-3">
+            <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1) }}>
+              <SelectTrigger id="guard-visitors-status" className={filterSelectTriggerClass}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {statusOptions.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+          <FilterField label="Period" htmlFor="guard-visitors-period" className="lg:col-span-3">
+            <Select value={period} onValueChange={(value) => { setPeriod(value); setPage(1) }}>
+              <SelectTrigger id="guard-visitors-period" className={`${filterSelectTriggerClass} uppercase`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {periodOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value} className="uppercase">
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+        </FilterPanel>
 
         {/* visitors table */}
         <div className="border border-border bg-card rounded-lg overflow-hidden">
-          <Table>
+          <div className="hidden lg:block">
+            <div className="overflow-x-auto">
+          <Table className="min-w-[68rem]">
             <TableHeader>
               <TableRow className="hover:bg-transparent bg-secondary/60">
                 <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
@@ -185,7 +231,16 @@ export default function Visitors() {
                   Contact
                 </TableHead>
                 <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
+                  Age
+                </TableHead>
+                <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
+                  Gender
+                </TableHead>
+                <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
                   Purpose
+                </TableHead>
+                <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
+                  Vehicle
                 </TableHead>
                 <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
                   Visit Date
@@ -202,13 +257,13 @@ export default function Visitors() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="py-12 text-center text-muted-foreground font-mono text-xs">
+                  <TableCell colSpan={11} className="py-12 text-center text-muted-foreground font-mono text-xs">
                     LOADING VISITORS…
                   </TableCell>
                 </TableRow>
               ) : visitors.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="py-12 text-center text-muted-foreground">
+                  <TableCell colSpan={11} className="py-12 text-center text-muted-foreground">
                     <div className="text-2xl mb-2 text-info">◉</div>
                     {error || 'No visitors found'}
                   </TableCell>
@@ -229,8 +284,19 @@ export default function Visitors() {
                     <TableCell className="px-5 py-3.5 font-mono text-xs text-muted-foreground">
                       {visitor.contact}
                     </TableCell>
+                    <TableCell className="px-5 py-3.5 font-mono text-xs text-muted-foreground">
+                      {visitor.age ?? '—'}
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5 text-xs text-muted-foreground">
+                      {visitor.gender || '—'}
+                    </TableCell>
                     <TableCell className="px-5 py-3.5 text-muted-foreground max-w-[16rem]">
                       <span className="line-clamp-2">{visitor.purpose}</span>
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5 text-xs text-muted-foreground">
+                      <span className="block max-w-[14rem] truncate" title={vehicleSummary(visitor)}>
+                        {vehicleSummary(visitor)}
+                      </span>
                     </TableCell>
                     <TableCell className="px-5 py-3.5 font-mono text-xs text-muted-foreground">
                       {formatDate(visitor.visit_date)}
@@ -259,6 +325,64 @@ export default function Visitors() {
               )}
             </TableBody>
           </Table>
+            </div>
+          </div>
+
+          {/* mobile visitor cards */}
+          <div className="lg:hidden p-4 space-y-3">
+            {loading ? (
+              <div className="py-12 text-center text-muted-foreground font-mono text-xs">
+                LOADING VISITORS…
+              </div>
+            ) : visitors.length === 0 ? (
+              <div className="py-12 text-center text-muted-foreground">
+                <div className="text-2xl mb-2 text-info">◉</div>
+                {error || 'No visitors found'}
+              </div>
+            ) : (
+              visitors.map((visitor) => (
+                <button
+                  key={visitor.id}
+                  type="button"
+                  onClick={() => setSelected(visitor)}
+                  className="w-full min-w-0 min-h-11 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                        {visitor.record_no}
+                      </p>
+                      <p className="mt-1 break-words text-sm font-semibold text-foreground">{visitor.fullname}</p>
+                      <p className="mt-0.5 break-all font-mono text-xs text-muted-foreground">{visitor.contact}</p>
+                    </div>
+                    <VisitorStatusChip status={visitor.status} />
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                    <div>
+                      <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">Age / Gender</p>
+                      <p className="mt-0.5 text-foreground">{visitor.age ?? '—'} · {visitor.gender || '—'}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">Visit date</p>
+                      <p className="mt-0.5 font-mono text-muted-foreground">{formatDate(visitor.visit_date)}</p>
+                    </div>
+                    <div className="col-span-2">
+                      <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">Purpose</p>
+                      <p className="mt-0.5 break-words text-foreground">{visitor.purpose || '—'}</p>
+                    </div>
+                    <div className="col-span-2">
+                      <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">Vehicle</p>
+                      <p className="mt-0.5 break-words text-foreground">{vehicleSummary(visitor)}</p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3 font-mono text-[10px] text-muted-foreground">
+                    <span>Registered {formatDate(visitor.created_at)}</span>
+                    <span className="inline-flex items-center gap-1 text-primary">VIEW <Eye className="size-3.5" /></span>
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
 
           {/* pagination */}
           <div className="flex items-center justify-between px-5 py-4 border-t border-border text-xs font-mono text-muted-foreground flex-wrap gap-3">

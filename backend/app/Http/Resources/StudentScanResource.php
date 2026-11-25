@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\StudentTimeLog;
+use App\Support\SchoolTime;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -28,7 +29,8 @@ class StudentScanResource extends JsonResource
             ]),
             'status' => $this->timeLogs?->first()?->type,
             'time_logs' => $this->whenLoaded('timeLogs', fn (): array => $this->timeLogs->filter(
-                fn (StudentTimeLog $log): bool => $log->time?->isToday()
+                fn (StudentTimeLog $log): bool => $log->time !== null
+                    && $log->time->between(...SchoolTime::dayRange())
             )->map(
                 fn (StudentTimeLog $log): array => [
                     'id' => $log->id,

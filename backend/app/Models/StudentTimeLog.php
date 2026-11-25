@@ -37,6 +37,17 @@ class StudentTimeLog extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::created(function (StudentTimeLog $log): void {
+            $log->student?->refreshLastScan();
+        });
+
+        static::deleted(function (StudentTimeLog $log): void {
+            $log->student?->refreshLastScan();
+        });
+    }
+
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);

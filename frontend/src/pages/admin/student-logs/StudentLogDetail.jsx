@@ -8,13 +8,18 @@ import {
   Loader2,
   LogIn,
   LogOut,
+  Phone,
   TriangleAlert,
-  X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DatePicker } from '@/components/ui/date-picker'
+import { Calendar } from '@/components/ui/calendar'
 import { cn } from '@/lib/utils'
+import { formatTime } from '../../../utils/datetime.js'
 import { getStudentLogs } from '../../../services/admin/studentLogs'
+
+function parseApiDate(dateString) {
+  return new Date(`${dateString}T00:00:00`)
+}
 
 function toApiDate(date) {
   const year = date.getFullYear()
@@ -23,20 +28,10 @@ function toApiDate(date) {
   return `${year}-${month}-${day}`
 }
 
-function formatTime(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  })
-}
-
-function formatDay(dateString) {
-  const date = new Date(`${dateString}T00:00:00`)
+function formatDay(date) {
   return date.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
+    weekday: 'long',
+    month: 'long',
     day: 'numeric',
     year: 'numeric',
   })
@@ -51,63 +46,31 @@ function initialsOf(student) {
   return initials || 'ST'
 }
 
-function performersOf(day) {
-  return [...new Set(day.logs.map((log) => log.performed_by?.name).filter(Boolean))].join(', ')
-}
-
-function TimeColumn({ logs, type }) {
-  const isIn = type === 'in'
-  const items = logs.filter((log) => log.type === type)
-
-  return (
-    <div className="min-w-0">
-      <div
-        className={cn(
-          'flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest',
-          isIn ? 'text-status-cleared' : 'text-info'
-        )}
-      >
-        {isIn ? <LogIn className="size-3" /> : <LogOut className="size-3" />}
-        {isIn ? 'Check in' : 'Check out'}
-      </div>
-      <div className="mt-2 space-y-1.5">
-        {items.length === 0 ? (
-          <span className="text-xs font-mono text-muted-foreground/50">—</span>
-        ) : (
-          items.map((log) => (
-            <div
-              key={log.id}
-              className="flex items-center rounded-md border border-border bg-secondary/40 px-2.5 py-1.5"
-            >
-              <span className="text-xs font-mono font-semibold text-foreground">
-                {formatTime(log.time)}
-              </span>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  )
-}
-
 export default function StudentLogDetail() {
   const navigate = useNavigate()
   const { id } = useParams()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [month, setMonth] = useState('ALL')
-  const [filterDate, setFilterDate] = useState(null)
+  const [selectedDate, setSelectedDate] = useState(null)
+  const [calendarMonth, setCalendarMonth] = useState(new Date())
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setError('')
-    getStudentLogs(id, filterDate ? { date: toApiDate(filterDate) } : {})
+    getStudentLogs(id)
       .then((res) => {
         if (cancelled) return
         setData(res)
-        setMonth('ALL')
+        const latestDay = res.days?.[0]
+        if (latestDay) {
+          const latestDate = parseApiDate(latestDay.date)
+          setSelectedDate(latestDate)
+          setCalendarMonth(new Date(latestDate.getFullYear(), latestDate.getMonth(), 1))
+        } else {
+          setSelectedDate(null)
+        }
       })
       .catch(() => {
         if (cancelled) return
@@ -116,289 +79,250 @@ export default function StudentLogDetail() {
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
+
     return () => {
       cancelled = true
     }
-  }, [id, filterDate])
+  }, [id])
 
   const student = data?.student
   const days = useMemo(() => data?.days || [], [data])
 
-  const monthOptions = useMemo(() => {
-    const seen = new Set()
-    const options = [{ value: 'ALL', label: 'ALL' }]
-    for (const day of days) {
-      const key = day.date.slice(0, 7)
-      if (seen.has(key)) continue
-      seen.add(key)
-      const [year, monthNum] = key.split('-').map(Number)
-      const label = new Date(year, monthNum - 1, 1)
-        .toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-        .toUpperCase()
-      options.push({ value: key, label })
-    }
-    return options
-  }, [days])
+  const logDates = useMemo(() => days.map((day) => parseApiDate(day.date)), [days])
+  const dayKeySet = useMemo(() => new Set(days.map((day) => day.date)), [days])
+  const totalScans = useMemo(() => days.reduce((sum, day) => sum + day.total, 0), [days])
 
-  const filteredDays = useMemo(
-    () => (month === 'ALL' ? days : days.filter((day) => day.date.startsWith(month))),
-    [days, month]
+  const selectedDay = useMemo(
+    () => (selectedDate ? days.find((day) => day.date === toApiDate(selectedDate)) : null),
+    [days, selectedDate]
   )
 
-  const stats = useMemo(() => {
-    let ins = 0
-    let outs = 0
-    for (const day of filteredDays) {
-      for (const log of day.logs) {
-        if (log.type === 'in') ins++
-        else outs++
-      }
-    }
-    return { days: filteredDays.length, ins, outs, total: ins + outs }
-  }, [filteredDays])
+  const selectedLogs = useMemo(
+    () =>
+      selectedDay
+        ? [...selectedDay.logs].sort((a, b) => new Date(a.time) - new Date(b.time))
+        : [],
+    [selectedDay]
+  )
 
-  const statTiles = [
-    { label: 'Days logged', value: stats.days, icon: CalendarDays, accent: 'text-primary' },
-    { label: 'Check ins', value: stats.ins, icon: LogIn, accent: 'text-status-cleared' },
-    { label: 'Check outs', value: stats.outs, icon: LogOut, accent: 'text-info' },
-    { label: 'Total entries', value: stats.total, icon: Clock, accent: 'text-foreground' },
-  ]
+  const selectedIns = selectedLogs.filter((log) => log.type === 'in').length
+  const selectedOuts = selectedLogs.length - selectedIns
+
+  function handleSelectDate(date) {
+    if (!date) return
+    setSelectedDate(date)
+    setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1))
+  }
 
   return (
     <div className="min-h-full">
-      <header className="border-b border-border px-4 sm:px-6 lg:px-10 py-4 sm:py-5 flex items-center justify-between flex-wrap gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-6 sm:py-5 lg:px-10">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-widest">
             <span className="text-primary">Admin</span>
             <span className="text-muted-foreground"> / </span>
-            <span className="text-brand-green">Student Logs</span>
+            <button
+              type="button"
+              onClick={() => navigate('/admin/student-logs')}
+              className="text-brand-green hover:underline"
+            >
+              Student Logs
+            </button>
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold mt-1 text-foreground">Student log details</h1>
+          <h1 className="mt-1 text-xl font-bold text-foreground sm:text-2xl">Student attendance</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Select a date on the calendar to view that day's time in and time out records.
+          </p>
         </div>
         <Button
           variant="outline"
           onClick={() => navigate('/admin/student-logs')}
-          className="text-xs font-mono font-bold px-3 sm:px-4 py-2 sm:py-2.5 rounded gap-2 text-foreground hover:border-primary hover:text-primary"
+          className="min-h-11 gap-2 rounded px-3 py-2 text-xs font-mono font-bold text-foreground hover:border-primary hover:text-primary sm:px-4 sm:py-2.5"
         >
-          <ArrowLeft className="h-4 w-4" />
-          <span>BACK</span>
+          <ArrowLeft className="size-4" />
+          <span className="hidden sm:inline">Back to student logs</span>
+          <span className="sm:hidden">Back</span>
         </Button>
       </header>
 
-      <div className="px-4 sm:px-6 lg:px-10 py-5 sm:py-8">
+      <div className="px-4 py-5 sm:px-6 sm:py-8 lg:px-10">
         {loading ? (
-          <div className="border border-border bg-card rounded-lg p-12 flex flex-col items-center justify-center gap-3">
-            <Loader2 className="size-6 text-brand-green animate-spin" />
-            <span className="text-[11px] font-mono text-muted-foreground tracking-widest">
-              LOADING LOGS…
+          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card p-12">
+            <Loader2 className="size-6 animate-spin text-brand-green" />
+            <span className="text-[11px] font-mono tracking-widest text-muted-foreground">
+              LOADING ATTENDANCE…
             </span>
           </div>
         ) : error || !student ? (
-          <div className="border border-status-flagged/30 bg-status-flagged/5 rounded-xl p-12 flex flex-col items-center justify-center text-center">
-            <div className="size-14 rounded-2xl bg-status-flagged/10 flex items-center justify-center">
+          <div className="flex flex-col items-center justify-center rounded-xl border border-status-flagged/30 bg-status-flagged/5 p-12 text-center">
+            <div className="flex size-14 items-center justify-center rounded-2xl bg-status-flagged/10">
               <TriangleAlert className="size-7 text-status-flagged" />
             </div>
             <h2 className="mt-4 text-base font-semibold text-status-flagged">Load failed</h2>
-            <p className="mt-1 text-sm text-muted-foreground max-w-sm">{error || 'Student not found.'}</p>
+            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+              {error || 'Student not found.'}
+            </p>
             <Button
               type="button"
               onClick={() => navigate('/admin/student-logs')}
-              className="mt-5 text-xs font-mono font-bold rounded-xl"
+              className="mt-5 min-h-11 rounded-xl text-xs font-mono font-bold"
             >
-              <ArrowLeft className="h-4 w-4" /> BACK
+              <ArrowLeft className="size-4" /> BACK TO STUDENT LOGS
             </Button>
           </div>
         ) : (
           <div className="space-y-5">
-            {/* student card — full-width header on top */}
-            <div className="border border-border bg-card rounded-xl p-4 sm:p-6">
-              <div className="flex items-center gap-3 sm:gap-4">
-                <div className="size-12 sm:size-16 rounded-xl bg-secondary border border-border shrink-0 flex items-center justify-center text-sm sm:text-lg font-mono font-bold text-muted-foreground">
-                  {initialsOf(student)}
-                </div>
-                <div className="min-w-0">
-                  <div className="font-semibold text-lg sm:text-2xl text-foreground truncate">
-                    {student.name}
+            <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-sm font-mono font-bold text-muted-foreground sm:size-14 sm:text-base">
+                    {initialsOf(student)}
                   </div>
-                  <div className="text-[11px] sm:text-xs font-mono text-muted-foreground mt-0.5">
-                    {student.id_number}
+                  <div className="min-w-0">
+                    <h2 className="truncate text-lg font-semibold text-foreground sm:text-xl">
+                      {student.name}
+                    </h2>
+                    <p className="mt-0.5 font-mono text-[11px] text-muted-foreground sm:text-xs">
+                      {student.id_number}
+                    </p>
                   </div>
                 </div>
-              </div>
 
-              <div className="mt-5 border-t border-border pt-4 grid grid-cols-2 lg:grid-cols-5 gap-x-4 gap-y-4">
-                <div className="min-w-0">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                <div className="flex flex-wrap gap-2">
+                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-2.5 py-1 text-[10px] font-mono text-muted-foreground">
                     <GraduationCap className="size-3 shrink-0" />
-                    Program &amp; year
-                  </div>
-                  <div className="mt-1 text-sm font-mono text-foreground truncate">
-                    {student.program_and_year}
-                  </div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                    Contact no.
-                  </div>
-                  <div className="mt-1 text-sm font-mono text-foreground">{student.contact_no}</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                    Academic year
-                  </div>
-                  <div className="mt-1 inline-flex max-w-full items-center gap-1.5 text-xs font-mono rounded-full px-2.5 py-1 border border-border bg-secondary/60 text-muted-foreground">
-                    <GraduationCap className="size-3 shrink-0" />
-                    <span className="truncate">{student.academic_year?.description ?? '—'}</span>
-                  </div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                    Days logged
-                  </div>
-                  <div className="mt-1 text-lg font-bold text-foreground">{days.length}</div>
-                </div>
-                <div className="min-w-0 col-span-2 lg:col-span-1">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                    Total entries
-                  </div>
-                  <div className="mt-1 text-lg font-bold text-foreground">
-                    {days.reduce((sum, day) => sum + (day.total || 0), 0)}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* logs section */}
-            <div className="space-y-4">
-              {/* date & month filters */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <DatePicker
-                    value={filterDate}
-                    onChange={setFilterDate}
-                    placeholder="Filter by date"
-                    className="w-full sm:w-[240px] rounded-lg px-3 py-1.5 text-[10px] font-mono font-bold uppercase tracking-wider"
-                  />
-                  {filterDate && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setFilterDate(null)}
-                      className="h-auto! px-3 py-1.5 rounded text-[10px] font-mono font-bold tracking-wider uppercase text-muted-foreground hover:border-primary hover:text-primary"
-                    >
-                      <X className="size-3.5" /> CLEAR
-                    </Button>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {monthOptions.map((option) => (
-                    <Button
-                      key={option.value}
-                      type="button"
-                      variant="outline"
-                      onClick={() => setMonth(option.value)}
-                      className={cn(
-                        'h-auto! px-3 py-1.5 rounded text-[10px] font-mono font-bold tracking-wider uppercase',
-                        month === option.value
-                          ? 'border-primary text-primary'
-                          : 'text-muted-foreground hover:border-primary hover:text-primary'
-                      )}
-                    >
-                      {option.label}
-                    </Button>
-                  ))}
+                    <span className="truncate">{student.program_and_year || '—'}</span>
+                  </span>
+                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-2.5 py-1 text-[10px] font-mono text-muted-foreground">
+                    <CalendarDays className="size-3 shrink-0" />
+                    <span className="truncate">{student.academic_year?.description || '—'}</span>
+                  </span>
                 </div>
               </div>
 
-              {days.length === 0 ? (
-                <div className="border border-border bg-card rounded-xl p-12 flex flex-col items-center justify-center text-center">
-                  <div className="size-14 rounded-2xl bg-secondary flex items-center justify-center">
-                    <Clock className="size-7 text-muted-foreground" />
-                  </div>
-                  {filterDate ? (
-                    <>
-                      <h2 className="mt-4 text-base font-semibold text-foreground">No logs on this date</h2>
-                      <p className="mt-1 text-sm text-muted-foreground max-w-sm">
-                        There are no check in / check out entries for {formatDay(toApiDate(filterDate))}.
-                        Clear the date filter to see all logs.
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <h2 className="mt-4 text-base font-semibold text-foreground">No time logs yet</h2>
-                      <p className="mt-1 text-sm text-muted-foreground max-w-sm">
-                        This student has no recorded check in / check out entries. Entries are created
-                        when a guard scans the student QR at the gate.
-                      </p>
-                    </>
-                  )}
-                </div>
-              ) : (
-                <>
-                  {/* summary stats */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-                    {statTiles.map((tile) => (
-                      <div key={tile.label} className="border border-border bg-card rounded-xl p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3">
-                        <div
-                          className={cn(
-                            'flex size-8 sm:size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary/60',
-                            tile.accent
-                          )}
-                        >
-                          <tile.icon className="size-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-lg font-bold leading-tight text-foreground">{tile.value}</div>
-                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground truncate">
-                            {tile.label}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-3 text-[11px] font-mono text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <Phone className="size-3.5 shrink-0" />
+                  {student.contact_no || '—'}
+                </span>
+                <span>{days.length} days with logs</span>
+                <span>{totalScans} total scans</span>
+              </div>
+            </section>
 
-                  {filteredDays.length === 0 ? (
-                    <div className="border border-border bg-card rounded-xl p-10 flex flex-col items-center justify-center text-center">
-                      <Clock className="size-6 text-muted-foreground" />
-                      <p className="mt-2 text-sm text-muted-foreground">No time logs in this period.</p>
+            {days.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-card p-12 text-center">
+                <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary">
+                  <Clock className="size-7 text-muted-foreground" />
+                </div>
+                <h2 className="mt-4 text-base font-semibold text-foreground">No attendance records yet</h2>
+                <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                  This student has no check in or check out scans. Records appear when a guard scans
+                  the student QR at the gate.
+                </p>
+              </div>
+            ) : (
+              <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+                <section className="overflow-hidden rounded-xl border border-border bg-card">
+                  <div className="border-b border-border p-4">
+                    <h2 className="text-base font-semibold text-foreground">Attendance calendar</h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Dates with scans are highlighted.
+                    </p>
+                  </div>
+                  <div className="flex justify-center p-3 sm:p-4">
+                    <Calendar
+                      mode="single"
+                      selected={selectedDate}
+                      onSelect={handleSelectDate}
+                      month={calendarMonth}
+                      onMonthChange={setCalendarMonth}
+                      disabled={(date) => !dayKeySet.has(toApiDate(date))}
+                      modifiers={{ hasLogs: logDates }}
+                      modifiersClassNames={{
+                        hasLogs:
+                          '[&_button]:font-bold [&_button]:text-primary [&_button]:ring-1 [&_button]:ring-primary/30',
+                      }}
+                      className="rounded-lg border border-border bg-background [--cell-size:--spacing(8)] sm:[--cell-size:--spacing(9)]"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-3 text-[10px] font-mono text-muted-foreground">
+                    <span className="inline-flex items-center gap-1.5">
+                      <CalendarDays className="size-3 text-primary" />
+                      Highlighted dates have scans
+                    </span>
+                    <span>{days.length} days</span>
+                  </div>
+                </section>
+
+                <section className="overflow-hidden rounded-xl border border-border bg-card">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                        Selected date
+                      </p>
+                      <h2 className="mt-0.5 text-base font-semibold text-foreground sm:text-lg">
+                        {selectedDate ? formatDay(selectedDate) : 'Pick a date'}
+                      </h2>
                     </div>
-                  ) : (
-                    /* day cards — one column for check in, one column for check out */
-                    <div className="grid gap-3 xl:grid-cols-2 items-start">
-                      {filteredDays.map((day) => {
-                        const performers = performersOf(day)
+                    {selectedDay && (
+                      <div className="flex flex-wrap gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-status-cleared/40 bg-status-cleared/10 px-2.5 py-1 text-[10px] font-mono font-semibold text-status-cleared">
+                          <LogIn className="size-3" />
+                          {selectedIns} IN
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-info/40 bg-info/10 px-2.5 py-1 text-[10px] font-mono font-semibold text-info">
+                          <LogOut className="size-3" />
+                          {selectedOuts} OUT
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {selectedDay ? (
+                    <ol className="divide-y divide-border">
+                      {selectedLogs.map((log) => {
+                        const isIn = log.type === 'in'
+
                         return (
-                          <div key={day.date} className="border border-border bg-card rounded-xl p-4 sm:p-5">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                                <CalendarDays className="size-3.5 text-primary" />
-                                {formatDay(day.date)}
-                              </div>
-                              <span className="shrink-0 rounded-full border border-border px-2.5 py-0.5 text-[10px] font-mono font-semibold text-muted-foreground">
-                                {day.total} {day.total === 1 ? 'ENTRY' : 'ENTRIES'}
-                              </span>
+                          <li key={log.id} className="flex items-center gap-3 px-4 py-3.5">
+                            <span
+                              className={cn(
+                                'flex size-9 shrink-0 items-center justify-center rounded-lg border',
+                                isIn
+                                  ? 'border-status-cleared/30 bg-status-cleared/10 text-status-cleared'
+                                  : 'border-info/30 bg-info/10 text-info'
+                              )}
+                            >
+                              {isIn ? <LogIn className="size-4" /> : <LogOut className="size-4" />}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium text-foreground">
+                                {isIn ? 'Checked in' : 'Checked out'}
+                              </p>
+                              <p className="truncate text-[11px] text-muted-foreground">
+                                by {log.performed_by?.name || 'Unknown guard'}
+                              </p>
                             </div>
-
-                            <div className="mt-3 grid grid-cols-2 gap-4">
-                              <TimeColumn logs={day.logs} type="in" />
-                              <div className="border-l border-border pl-4">
-                                <TimeColumn logs={day.logs} type="out" />
-                              </div>
-                            </div>
-
-                            {performers && (
-                              <div className="mt-3 border-t border-border pt-2.5 text-[11px] text-muted-foreground">
-                                by {performers}
-                              </div>
-                            )}
-                          </div>
+                            <span className="shrink-0 font-mono text-xs font-semibold text-foreground">
+                              {formatTime(log.time)}
+                            </span>
+                          </li>
                         )
                       })}
+                    </ol>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center p-10 text-center">
+                      <CalendarDays className="size-7 text-muted-foreground" />
+                      <p className="mt-2 text-sm font-medium text-foreground">No scans on this date</p>
+                      <p className="mt-1 max-w-xs text-xs text-muted-foreground">
+                        Pick a highlighted date on the calendar to view its attendance records.
+                      </p>
                     </div>
                   )}
-                </>
-              )}
-            </div>
+                </section>
+              </div>
+            )}
           </div>
         )}
       </div>

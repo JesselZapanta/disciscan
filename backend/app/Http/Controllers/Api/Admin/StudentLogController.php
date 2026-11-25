@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Admin\StudentResource;
 use App\Models\Student;
 use App\Models\StudentTimeLog;
+use App\Support\SchoolTime;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -13,8 +14,11 @@ class StudentLogController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        $sortDir = $request->input('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
+
         $students = Student::query()
             ->with('academicYear')
+            ->whereNotNull('last_scanned_at')
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $search = trim($request->input('search'));
                 $query->where(function ($query) use ($search): void {
@@ -28,7 +32,9 @@ class StudentLogController extends Controller
                 });
             })
             ->when($request->filled('academic_year_id'), fn ($query) => $query->where('academic_year_id', $request->integer('academic_year_id')))
-            ->orderBy('id', $request->input('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc')
+            ->loggedDuring($request->input('period'))
+            ->orderBy('last_scanned_at', $sortDir)
+            ->orderBy('id', $sortDir)
             ->paginate($request->integer('per_page', 10));
 
         return StudentResource::collection($students);
@@ -44,7 +50,7 @@ class StudentLogController extends Controller
             ->get();
 
         $days = $logs
-            ->groupBy(fn (StudentTimeLog $log) => $log->time->toDateString())
+            ->groupBy(fn (StudentTimeLog $log) => $log->time->copy()->timezone(SchoolTime::TIMEZONE)->toDateString())
             ->map(function ($logs, string $date): array {
                 return [
                     'date' => $date,

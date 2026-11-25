@@ -3,6 +3,7 @@
 use App\Models\User;
 use App\Models\VisitorRegistration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
@@ -34,8 +35,10 @@ it('lists visitor registrations with record numbers for admins', function () {
         ->assertJsonPath('data.0.id', $registration->id)
         ->assertJsonPath('data.0.record_no', 'VIS-'.str_pad((string) $registration->id, 5, '0', STR_PAD_LEFT))
         ->assertJsonPath('data.0.fullname', 'Juan Dela Cruz')
+        ->assertJsonPath('data.0.age', $registration->age)
+        ->assertJsonPath('data.0.gender', $registration->gender)
         ->assertJsonPath('data.0.status', 'pending')
-        ->assertJsonStructure(['data' => [['id', 'record_no', 'fullname', 'contact', 'purpose', 'visit_date', 'status']]]);
+        ->assertJsonStructure(['data' => [['id', 'record_no', 'fullname', 'contact', 'age', 'gender', 'purpose', 'visit_date', 'status', 'with_vehicle', 'plate_number', 'driver_name', 'driver_age', 'driver_gender', 'passenger_count']]]);
 });
 
 it('searches visitor registrations by name or contact', function () {
@@ -69,6 +72,28 @@ it('filters visitor registrations by status', function () {
     $response->assertOk()
         ->assertJsonPath('meta.total', 1)
         ->assertJsonPath('data.0.status', 'checked_in');
+});
+
+it('filters visitor registrations by visit period', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->travelTo(Carbon::parse('2026-10-01 10:00:00'));
+
+    VisitorRegistration::factory()->create(['fullname' => 'Today', 'visit_date' => '2026-10-01']);
+    VisitorRegistration::factory()->create(['fullname' => 'Previous Week', 'visit_date' => '2026-09-24']);
+    VisitorRegistration::factory()->create(['fullname' => 'Previous Month', 'visit_date' => '2026-09-01']);
+
+    foreach (['daily', 'weekly', 'monthly'] as $period) {
+        $this->withHeaders(apiAs($admin))
+            ->getJson("/api/admin/visitor-registrations?period={$period}")
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.fullname', 'Today');
+    }
+
+    $this->withHeaders(apiAs($admin))
+        ->getJson('/api/admin/visitor-registrations?period=all')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 3);
 });
 
 it('paginates visitor registrations', function () {

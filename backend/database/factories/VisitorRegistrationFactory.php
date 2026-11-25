@@ -20,6 +20,8 @@ class VisitorRegistrationFactory extends Factory
         return [
             'fullname' => fake()->name(),
             'contact' => fake()->regexify('09[0-9]{9}'),
+            'age' => fake()->numberBetween(18, 70),
+            'gender' => fake()->randomElement(['Male', 'Female']),
             'purpose' => fake()->randomElement([
                 'Meeting with faculty/staff',
                 'Parent / guardian visit',
@@ -48,6 +50,36 @@ class VisitorRegistrationFactory extends Factory
             'visit_date' => now()->toDateString(),
             'type' => fake()->randomElement(['student', 'visitor']),
             'status' => fake()->randomElement(['pending', 'checked_in', 'checked_out']),
+            'with_vehicle' => false,
+            'plate_number' => null,
+            'driver_name' => null,
+            'driver_age' => null,
+            'driver_gender' => null,
+            'passenger_count' => null,
         ];
+    }
+
+    public function withSingleVehicle(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'with_vehicle' => true,
+            'plate_number' => strtoupper(fake()->bothify('??? ####')),
+            'driver_name' => null,
+            'driver_age' => null,
+            'driver_gender' => null,
+            'passenger_count' => 0,
+        ]);
+    }
+
+    public function withPassengers(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'with_vehicle' => true,
+            'plate_number' => strtoupper(fake()->bothify('??? ####')),
+            'driver_name' => fake()->name(),
+            'driver_age' => fake()->numberBetween(18, 70),
+            'driver_gender' => fake()->randomElement(['Male', 'Female']),
+            'passenger_count' => fake()->numberBetween(1, 6),
+        ]);
     }
 }

@@ -17,6 +17,8 @@ class ComplianceController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        $sortDir = $request->input('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
+
         $compliances = Compliance::query()
             ->with(['room', 'photoEvidences'])
             ->when($request->filled('search'), function ($query) use ($request): void {
@@ -32,7 +34,9 @@ class ComplianceController extends Controller
                 $request->filled('status') && in_array($request->input('status'), StoreComplianceRequest::STATUSES, true),
                 fn ($query) => $query->where('status', $request->input('status'))
             )
-            ->orderBy('id', $request->input('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc')
+            ->createdDuring($request->input('period'))
+            ->orderBy('created_at', $sortDir)
+            ->orderBy('id', $sortDir)
             ->paginate($request->integer('per_page', 10));
 
         return ComplianceResource::collection($compliances);

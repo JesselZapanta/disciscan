@@ -25,6 +25,7 @@ class VisitorRegistrationController extends Controller
                 $request->filled('status') && $request->input('status') !== 'ALL',
                 fn ($query) => $query->where('status', $request->input('status'))
             )
+            ->visitPeriod($request->input('period'))
             ->orderBy('id', $request->input('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc')
             ->paginate($request->integer('per_page', 10));
 

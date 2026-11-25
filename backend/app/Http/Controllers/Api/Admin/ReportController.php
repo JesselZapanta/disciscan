@@ -12,6 +12,7 @@ use App\Models\StudentViolation;
 use App\Models\User;
 use App\Models\ViolationType;
 use App\Models\VisitorRegistration;
+use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -251,8 +252,8 @@ class ReportController extends Controller
                 $v->purpose === 'Other' && $v->purpose_other ? $v->purpose_other : $v->purpose,
                 $v->person_office_to_visit,
                 Carbon::parse($v->visit_date)->format('M d, Y'),
-                $in?->time ? Carbon::parse($in->time)->format('h:i A') : '—',
-                $out?->time ? Carbon::parse($out->time)->format('h:i A') : '—',
+                $in?->time ? Carbon::parse($in->time)->timezone(SchoolTime::TIMEZONE)->format('h:i A') : '-',
+                $out?->time ? Carbon::parse($out->time)->timezone(SchoolTime::TIMEZONE)->format('h:i A') : '-',
                 $v->status,
             ];
         })->values();

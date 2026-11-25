@@ -1,37 +1,8 @@
 import { DatePicker } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
-
-const visitPurposes = [
-  'Meeting with faculty/staff',
-  'Parent / guardian visit',
-  'Enrollment / records',
-  'Library visit',
-  'Job interview',
-  'OJT / internship',
-  'Delivery',
-  'Event attendance',
-  'Maintenance / repair',
-  'Other',
-]
-
-const validIdTypes = [
-  "Driver's License",
-  'Passport',
-  'National ID',
-  'UMID (SSS)',
-  'GSIS eCard',
-  'PRC License',
-  'Postal ID',
-  'PhilHealth ID',
-  'TIN ID',
-  "Voter's ID",
-  'Senior Citizen ID',
-  'PWD ID',
-  'School ID',
-  'Company / Employee ID',
-  'Barangay ID',
-]
+import VehicleDetailsFields from '@/components/VehicleDetailsFields.jsx'
+import { visitPurposes, validIdTypes, genders } from '@/constants/visitor'
 
 export default function VisitorDetailsForm({ form, formErrors, onFieldChange }) {
   return (
@@ -65,6 +36,40 @@ export default function VisitorDetailsForm({ form, formErrors, onFieldChange }) 
           <p className="text-[11px] text-status-flagged">{formErrors.contact?.[0] ?? ''}</p>
           <span className="text-[10px] font-mono text-muted-foreground">{String(form.contact).replace(/\D/g, '').length}/11</span>
         </div>
+      </div>
+      <div className="space-y-1.5">
+        <label className="block text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+          Age
+        </label>
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={120}
+          placeholder="e.g. 28"
+          value={form.age}
+          onChange={(e) => onFieldChange('age')(e.target.value.replace(/\D/g, '').slice(0, 3))}
+          className="h-9 text-sm bg-secondary border-border rounded-md"
+        />
+        <p className="min-h-[0.9rem] text-[11px] text-status-flagged">{formErrors.age?.[0] ?? ''}</p>
+      </div>
+      <div className="space-y-1.5">
+        <label className="block text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+          Gender
+        </label>
+        <Select value={form.gender} onValueChange={onFieldChange('gender')}>
+          <SelectTrigger className="w-full h-9 bg-secondary border-border rounded-md text-sm text-muted-foreground">
+            <SelectValue placeholder="Select gender" />
+          </SelectTrigger>
+          <SelectContent>
+            {genders.map((gender) => (
+              <SelectItem key={gender} value={gender}>
+                {gender}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="min-h-[0.9rem] text-[11px] text-status-flagged">{formErrors.gender?.[0] ?? ''}</p>
       </div>
       <div className="space-y-1.5">
         <label className="block text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
@@ -146,6 +151,14 @@ export default function VisitorDetailsForm({ form, formErrors, onFieldChange }) 
         </label>
         <DatePicker value={form.visit_date} onChange={onFieldChange('visit_date')} />
         <p className="min-h-[0.9rem] text-[11px] text-status-flagged">{formErrors.visit_date?.[0] ?? ''}</p>
+      </div>
+      <div className="sm:col-span-2">
+        <VehicleDetailsFields
+          form={form}
+          errors={formErrors}
+          onChange={onFieldChange}
+          compact
+        />
       </div>
     </form>
   )

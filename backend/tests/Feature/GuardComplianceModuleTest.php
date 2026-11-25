@@ -6,6 +6,7 @@ use App\Models\Room;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
@@ -39,6 +40,45 @@ it('lists compliances for guards with search and status filter', function () {
         ->assertOk()
         ->assertJsonPath('meta.total', 1)
         ->assertJsonPath('data.0.room.room_name', 'AS-101');
+});
+
+it('filters compliances by period and keeps the latest records first', function () {
+    $guard = User::factory()->create(['role' => 'guard']);
+    $room = Room::factory()->create();
+    $this->travelTo(Carbon::parse('2026-10-01 02:00:00'));
+
+    $today = Compliance::factory()->create(['room_id' => $room->id]);
+    $today->created_at = Carbon::parse('2026-10-01 02:00:00');
+    $today->save();
+
+    $lastWeek = Compliance::factory()->create(['room_id' => $room->id]);
+    $lastWeek->created_at = Carbon::parse('2026-09-24 02:00:00');
+    $lastWeek->save();
+
+    $lastMonth = Compliance::factory()->create(['room_id' => $room->id]);
+    $lastMonth->created_at = Carbon::parse('2026-09-01 02:00:00');
+    $lastMonth->save();
+
+    foreach (['daily', 'weekly', 'monthly'] as $period) {
+        $this->withHeaders(apiAs($guard))
+            ->getJson("/api/guard/compliances?period={$period}")
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $today->id);
+    }
+
+    $this->withHeaders(apiAs($guard))
+        ->getJson('/api/guard/compliances?period=all')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 3)
+        ->assertJsonPath('data.0.id', $today->id)
+        ->assertJsonPath('data.1.id', $lastWeek->id)
+        ->assertJsonPath('data.2.id', $lastMonth->id);
+
+    $this->withHeaders(apiAs($guard))
+        ->getJson('/api/guard/compliances?period=all&sort_dir=asc')
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $lastMonth->id);
 });
 
 it('lets a guard create a compliance with photo evidences', function () {

@@ -25,6 +25,7 @@ import {
   checkOutStudent,
   lookupStudent,
 } from '../../../services/guard/students.js'
+import { formatDate, formatTime } from '../../../utils/datetime.js'
 import { playFailure, playSuccess, unlockAudio } from '../../../utils/scannerSounds.js'
 
 const statusConfig = {
@@ -33,24 +34,6 @@ const statusConfig = {
 }
 
 const statusFallback = { label: 'NOT SCANNED', chip: 'text-muted-foreground border-border bg-secondary/60', dot: 'bg-muted-foreground/50' }
-
-function formatTime(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  })
-}
-
-function formatDate(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
-}
 
 function parseIdNumber(text) {
   const match = String(text).match(/IdNumber:([^;]+)/)

@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\SchoolTime;
 use Database\Factories\StudentFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,6 +32,18 @@ class Student extends Model
     ];
 
     /**
+     * The attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'last_scanned_at' => 'datetime',
+        ];
+    }
+
+    /**
      * Get the full name of the student.
      */
     public function getFullNameAttribute(): string
@@ -52,5 +66,33 @@ class Student extends Model
     public function violations(): HasMany
     {
         return $this->hasMany(StudentViolation::class)->latest();
+    }
+
+    public function refreshLastScan(): void
+    {
+        $latest = $this->timeLogs()->first();
+
+        $this->forceFill([
+            'last_scanned_at' => $latest?->time,
+            'last_log_type' => $latest?->type,
+        ])->saveQuietly();
+    }
+
+    public function scopeLoggedDuring(Builder $query, ?string $period): Builder
+    {
+        $range = SchoolTime::periodRange($period);
+
+        return $range === null ? $query : $query->whereBetween('last_scanned_at', $range);
+    }
+
+    public function scopeViolationsDuring(Builder $query, ?string $period): Builder
+    {
+        $range = SchoolTime::periodRange($period);
+
+        return $range === null
+            ? $query
+            : $query->whereHas('violations', function (Builder $violations) use ($range): void {
+                $violations->whereBetween('created_at', $range);
+            });
     }
 }

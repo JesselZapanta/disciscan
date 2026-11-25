@@ -4,6 +4,7 @@ use App\Models\User;
 use App\Models\VisitorRegistration;
 use App\Models\VisitorTimeLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
@@ -34,6 +35,8 @@ it('looks up a visitor by record number', function () {
         ->assertJsonPath('data.id', $visitor->id)
         ->assertJsonPath('data.record_no', $recordNo)
         ->assertJsonPath('data.fullname', 'Liza Soberano')
+        ->assertJsonPath('data.age', $visitor->age)
+        ->assertJsonPath('data.gender', $visitor->gender)
         ->assertJsonPath('data.type', 'student')
         ->assertJsonPath('data.status', 'pending')
         ->assertJsonPath('data.checked_in_at', null)
@@ -128,12 +131,15 @@ it('allows check-in after the visit date is edited to today', function () {
         ->putJson("/api/guard/visitors/{$visitor->id}", [
             'fullname' => $visitor->fullname,
             'contact' => '09171234567',
+            'age' => $visitor->age,
+            'gender' => $visitor->gender,
             'purpose' => 'Meeting with faculty/staff',
             'purpose_other' => null,
             'person_office_to_visit' => $visitor->person_office_to_visit,
             'id_type' => $visitor->id_type,
             'id_number' => $visitor->id_number,
             'visit_date' => now()->toDateString(),
+            'with_vehicle' => false,
         ])
         ->assertOk();
 
@@ -234,15 +240,20 @@ it('allows a guard to update visitor details', function () {
         ->putJson("/api/guard/visitors/{$visitor->id}", [
             'fullname' => 'New Name',
             'contact' => '09170000001',
+            'age' => 33,
+            'gender' => 'Female',
             'purpose' => 'Meeting with faculty/staff',
             'person_office_to_visit' => "Registrar's Office",
             'id_type' => 'National ID',
             'id_number' => '1234-5678',
             'visit_date' => '2026-08-02',
+            'with_vehicle' => false,
         ])
         ->assertOk()
         ->assertJsonPath('data.fullname', 'New Name')
         ->assertJsonPath('data.contact', '09170000001')
+        ->assertJsonPath('data.age', 33)
+        ->assertJsonPath('data.gender', 'Female')
         ->assertJsonPath('data.purpose', 'Meeting with faculty/staff')
         ->assertJsonPath('data.person_office_to_visit', "Registrar's Office")
         ->assertJsonPath('data.id_type', 'National ID')
@@ -259,14 +270,17 @@ it('returns 422 when a guard updates with invalid details', function () {
         ->putJson("/api/guard/visitors/{$visitor->id}", [
             'fullname' => '',
             'contact' => 'not-a-phone',
+            'age' => 0,
+            'gender' => 'Unknown',
             'purpose' => 'Nope',
             'person_office_to_visit' => '',
             'id_type' => 'Nope',
             'id_number' => '',
             'visit_date' => 'not-a-date',
+            'with_vehicle' => false,
         ])
         ->assertStatus(422)
-        ->assertJsonValidationErrors(['fullname', 'contact', 'purpose', 'person_office_to_visit', 'id_type', 'id_number', 'visit_date']);
+        ->assertJsonValidationErrors(['fullname', 'contact', 'age', 'gender', 'purpose', 'person_office_to_visit', 'id_type', 'id_number', 'visit_date']);
 });
 
 it('ignores its own contact when validating uniqueness on update', function () {
@@ -281,11 +295,14 @@ it('ignores its own contact when validating uniqueness on update', function () {
         ->putJson("/api/guard/visitors/{$visitor->id}", [
             'fullname' => 'Updated Name',
             'contact' => '09171234567',
+            'age' => $visitor->age,
+            'gender' => $visitor->gender,
             'purpose' => 'Meeting with faculty/staff',
             'person_office_to_visit' => "Registrar's Office",
             'id_type' => 'National ID',
             'id_number' => '1234',
             'visit_date' => '2026-08-01',
+            'with_vehicle' => false,
         ])
         ->assertOk()
         ->assertJsonPath('data.fullname', 'Updated Name')
@@ -325,4 +342,148 @@ it('searches visitor registrations for guards by name or contact', function () {
         ->assertOk()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.fullname', 'Alice Doe');
+});
+
+it('filters visitor registrations for guards by visit period', function () {
+    $guard = User::factory()->create(['role' => 'guard']);
+    $this->travelTo(Carbon::parse('2026-10-01 10:00:00'));
+
+    VisitorRegistration::factory()->create(['fullname' => 'This Month', 'visit_date' => '2026-10-01']);
+    VisitorRegistration::factory()->create(['fullname' => 'Last Month', 'visit_date' => '2026-09-01']);
+
+    $this->withHeaders(apiAs($guard))
+        ->getJson('/api/guard/visitors?period=monthly')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.fullname', 'This Month');
+});
+
+it('returns vehicle details when looking up a visitor', function () {
+    $guard = User::factory()->create(['role' => 'guard']);
+    $visitor = VisitorRegistration::factory()->withPassengers()->create();
+    $recordNo = 'VIS-'.str_pad((string) $visitor->id, 5, '0', STR_PAD_LEFT);
+
+    $this->withHeaders(apiAs($guard))
+        ->getJson("/api/guard/visitors/lookup/{$recordNo}")
+        ->assertOk()
+        ->assertJsonPath('data.with_vehicle', true)
+        ->assertJsonPath('data.plate_number', $visitor->plate_number)
+        ->assertJsonPath('data.driver_name', $visitor->driver_name)
+        ->assertJsonPath('data.driver_age', $visitor->driver_age)
+        ->assertJsonPath('data.driver_gender', $visitor->driver_gender)
+        ->assertJsonPath('data.passenger_count', $visitor->passenger_count);
+});
+
+it('updates a visitor to a vehicle driven by the visitor', function () {
+    $guard = User::factory()->create(['role' => 'guard']);
+    $visitor = VisitorRegistration::factory()->create();
+
+    $this->withHeaders(apiAs($guard))
+        ->putJson("/api/guard/visitors/{$visitor->id}", [
+            'fullname' => $visitor->fullname,
+            'contact' => $visitor->contact,
+            'age' => $visitor->age,
+            'gender' => $visitor->gender,
+            'purpose' => 'Delivery',
+            'person_office_to_visit' => "Registrar's Office",
+            'id_type' => 'National ID',
+            'id_number' => '1234',
+            'visit_date' => $visitor->visit_date->format('Y-m-d'),
+            'with_vehicle' => true,
+            'plate_number' => 'ABC 1234',
+            'driver_is_visitor' => true,
+            'passenger_count' => 0,
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.with_vehicle', true)
+        ->assertJsonPath('data.plate_number', 'ABC 1234')
+        ->assertJsonPath('data.driver_name', null)
+        ->assertJsonPath('data.driver_age', null)
+        ->assertJsonPath('data.driver_gender', null)
+        ->assertJsonPath('data.passenger_count', 0);
+});
+
+it('updates a visitor to a vehicle with a different driver and passengers', function () {
+    $guard = User::factory()->create(['role' => 'guard']);
+    $visitor = VisitorRegistration::factory()->create();
+
+    $this->withHeaders(apiAs($guard))
+        ->putJson("/api/guard/visitors/{$visitor->id}", [
+            'fullname' => $visitor->fullname,
+            'contact' => $visitor->contact,
+            'age' => $visitor->age,
+            'gender' => $visitor->gender,
+            'purpose' => 'Delivery',
+            'person_office_to_visit' => "Registrar's Office",
+            'id_type' => 'National ID',
+            'id_number' => '1234',
+            'visit_date' => $visitor->visit_date->format('Y-m-d'),
+            'with_vehicle' => true,
+            'plate_number' => 'XYZ 9876',
+            'driver_is_visitor' => false,
+            'driver_name' => 'Pedro Reyes',
+            'driver_age' => 42,
+            'driver_gender' => 'Male',
+            'passenger_count' => 2,
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.with_vehicle', true)
+        ->assertJsonPath('data.plate_number', 'XYZ 9876')
+        ->assertJsonPath('data.driver_name', 'Pedro Reyes')
+        ->assertJsonPath('data.driver_age', 42)
+        ->assertJsonPath('data.driver_gender', 'Male')
+        ->assertJsonPath('data.passenger_count', 2);
+});
+
+it('clears vehicle details when a guard updates a visitor to no vehicle', function () {
+    $guard = User::factory()->create(['role' => 'guard']);
+    $visitor = VisitorRegistration::factory()->withPassengers()->create();
+
+    $this->withHeaders(apiAs($guard))
+        ->putJson("/api/guard/visitors/{$visitor->id}", [
+            'fullname' => $visitor->fullname,
+            'contact' => $visitor->contact,
+            'age' => $visitor->age,
+            'gender' => $visitor->gender,
+            'purpose' => 'Delivery',
+            'person_office_to_visit' => "Registrar's Office",
+            'id_type' => 'National ID',
+            'id_number' => '1234',
+            'visit_date' => $visitor->visit_date->format('Y-m-d'),
+            'with_vehicle' => false,
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.with_vehicle', false)
+        ->assertJsonPath('data.plate_number', null)
+        ->assertJsonPath('data.driver_name', null)
+        ->assertJsonPath('data.driver_age', null)
+        ->assertJsonPath('data.driver_gender', null)
+        ->assertJsonPath('data.passenger_count', null);
+});
+
+it('validates vehicle details when a guard updates a visitor', function () {
+    $guard = User::factory()->create(['role' => 'guard']);
+    $visitor = VisitorRegistration::factory()->create();
+
+    $this->withHeaders(apiAs($guard))
+        ->putJson("/api/guard/visitors/{$visitor->id}", [
+            'fullname' => $visitor->fullname,
+            'contact' => $visitor->contact,
+            'age' => $visitor->age,
+            'gender' => $visitor->gender,
+            'purpose' => 'Delivery',
+            'person_office_to_visit' => "Registrar's Office",
+            'id_type' => 'National ID',
+            'id_number' => '1234',
+            'visit_date' => $visitor->visit_date->format('Y-m-d'),
+            'with_vehicle' => true,
+            'plate_number' => '',
+            'driver_is_visitor' => false,
+            'driver_name' => '',
+            'driver_age' => 0,
+            'driver_gender' => 'Unknown',
+            'passenger_count' => 21,
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['plate_number', 'driver_name', 'driver_age', 'driver_gender', 'passenger_count']);
 });

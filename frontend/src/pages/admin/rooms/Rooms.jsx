@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pencil, Plus, Trash2, ChevronDown, ChevronUp } from 'lucide-react'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react'
 import RoomFormDialog from './RoomFormDialog.jsx'
+import { FilterField, FilterPanel, SearchField, filterSelectTriggerClass } from '@/components/FilterPanel'
 import {
   Dialog,
   DialogTrigger,
@@ -153,6 +153,17 @@ export default function Rooms() {
     return [...set].filter((p) => p >= 1 && p <= lastPage).sort((a, b) => a - b)
   })()
 
+  const hasActiveFilters =
+    searchInput !== '' || status !== 'ALL STATUS' || building !== 'ALL BUILDINGS'
+
+  function clearFilters() {
+    setSearchInput('')
+    setSearch('')
+    setStatus('ALL STATUS')
+    setBuilding('ALL BUILDINGS')
+    setPage(1)
+  }
+
   return (
     <div className="min-h-full dot-grid">
       <header className="border-b border-border px-6 lg:px-10 py-5 flex items-center justify-between flex-wrap gap-4">
@@ -178,43 +189,48 @@ export default function Rooms() {
       </header>
 
       <div className="px-6 lg:px-10 py-8">
-        {/* filter bar */}
-        <div className="flex flex-wrap items-center gap-3 mb-6">
-          <div className="flex items-center bg-card border border-border rounded px-3 py-2 gap-2 flex-1 min-w-[220px]">
-            <MagnifyingGlassIcon className="size-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search by room, building, floor or type"
-              className="bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground/60 flex-1"
-            />
-          </div>
-          <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1) }}>
-            <SelectTrigger className="w-auto h-auto bg-card border-border rounded px-3 py-2.5 text-xs font-mono text-muted-foreground">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {statusOptions.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={building} onValueChange={(value) => { setBuilding(value); setPage(1) }}>
-            <SelectTrigger className="w-auto h-auto bg-card border-border rounded px-3 py-2.5 text-xs font-mono text-muted-foreground">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {buildingOptions.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <FilterPanel hasActiveFilters={hasActiveFilters} onClear={clearFilters}>
+          <SearchField
+            id="rooms-search"
+            className="sm:col-span-2 lg:col-span-6"
+            value={searchInput}
+            onChange={setSearchInput}
+            onClear={() => {
+              setSearchInput('')
+              setSearch('')
+              setPage(1)
+            }}
+            placeholder="Search by room, building, floor or type"
+          />
+          <FilterField label="Status" htmlFor="rooms-status" className="lg:col-span-3">
+            <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1) }}>
+              <SelectTrigger id="rooms-status" className={filterSelectTriggerClass}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {statusOptions.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+          <FilterField label="Building" htmlFor="rooms-building" className="lg:col-span-3">
+            <Select value={building} onValueChange={(value) => { setBuilding(value); setPage(1) }}>
+              <SelectTrigger id="rooms-building" className={filterSelectTriggerClass}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {buildingOptions.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+        </FilterPanel>
 
         {/* rooms table */}
         <div className="border border-border bg-card rounded-lg overflow-hidden">

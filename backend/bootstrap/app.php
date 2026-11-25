@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureServiceIsActive;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\EnsureUserIsGuard;
 use App\Http\Middleware\JwtMiddleware;
@@ -18,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(EnsureServiceIsActive::class);
+
         $middleware->alias([
             'jwt.auth' => JwtMiddleware::class,
             'admin' => EnsureUserIsAdmin::class,

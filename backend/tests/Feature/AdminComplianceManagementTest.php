@@ -5,6 +5,7 @@ use App\Models\Room;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
@@ -62,7 +63,7 @@ it('paginates compliances', function () {
     expect(count($response->json('data')))->toBe(10);
 });
 
-it('sorts compliances by id descending by default and ascending on request', function () {
+it('sorts compliances by latest created record descending by default and ascending on request', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $room = Room::factory()->create();
     $first = Compliance::factory()->create(['room_id' => $room->id]);
@@ -79,6 +80,45 @@ it('sorts compliances by id descending by default and ascending on request', fun
         ->assertOk()
         ->assertJsonPath('data.0.id', $first->id)
         ->assertJsonPath('data.2.id', $third->id);
+});
+
+it('filters compliances by period and keeps the latest records first', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $room = Room::factory()->create();
+    $this->travelTo(Carbon::parse('2026-10-01 02:00:00'));
+
+    $today = Compliance::factory()->create(['room_id' => $room->id]);
+    $today->created_at = Carbon::parse('2026-10-01 02:00:00');
+    $today->save();
+
+    $lastWeek = Compliance::factory()->create(['room_id' => $room->id]);
+    $lastWeek->created_at = Carbon::parse('2026-09-24 02:00:00');
+    $lastWeek->save();
+
+    $lastMonth = Compliance::factory()->create(['room_id' => $room->id]);
+    $lastMonth->created_at = Carbon::parse('2026-09-01 02:00:00');
+    $lastMonth->save();
+
+    foreach (['daily', 'weekly', 'monthly'] as $period) {
+        $this->withHeaders(apiAs($admin))
+            ->getJson("/api/admin/compliances?period={$period}")
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $today->id);
+    }
+
+    $this->withHeaders(apiAs($admin))
+        ->getJson('/api/admin/compliances?period=all')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 3)
+        ->assertJsonPath('data.0.id', $today->id)
+        ->assertJsonPath('data.1.id', $lastWeek->id)
+        ->assertJsonPath('data.2.id', $lastMonth->id);
+
+    $this->withHeaders(apiAs($admin))
+        ->getJson('/api/admin/compliances?period=all&sort_dir=asc')
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $lastMonth->id);
 });
 
 it('creates a compliance with photo evidences and records the auth user', function () {

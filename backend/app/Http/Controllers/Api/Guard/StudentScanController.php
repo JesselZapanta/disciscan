@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\StudentScanResource;
 use App\Models\AcademicYear;
 use App\Models\Student;
-use Carbon\Carbon;
+use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,7 +32,7 @@ class StudentScanController extends Controller
         $student = Student::query()
             ->with([
                 'academicYear',
-                'timeLogs' => fn ($query) => $query->whereDate('time', Carbon::today()),
+                'timeLogs' => fn ($query) => $query->whereBetween('time', SchoolTime::dayRange()),
                 'timeLogs.performedBy:'.implode(',', self::OPERATOR_SELECT),
             ])
             ->where('id_number', $idNumber)
@@ -70,7 +70,7 @@ class StudentScanController extends Controller
         ]);
         $student->load([
             'academicYear',
-            'timeLogs' => fn ($query) => $query->whereDate('time', Carbon::today()),
+            'timeLogs' => fn ($query) => $query->whereBetween('time', SchoolTime::dayRange()),
             'timeLogs.performedBy:'.implode(',', self::OPERATOR_SELECT),
         ]);
 
@@ -98,7 +98,7 @@ class StudentScanController extends Controller
         ]);
         $student->load([
             'academicYear',
-            'timeLogs' => fn ($query) => $query->whereDate('time', Carbon::today()),
+            'timeLogs' => fn ($query) => $query->whereBetween('time', SchoolTime::dayRange()),
             'timeLogs.performedBy:'.implode(',', self::OPERATOR_SELECT),
         ]);
 
@@ -120,7 +120,7 @@ class StudentScanController extends Controller
     private function latestTypeToday(Student $student): ?string
     {
         return $student->timeLogs()
-            ->whereDate('time', Carbon::today())
+            ->whereBetween('time', SchoolTime::dayRange())
             ->orderByDesc('time')
             ->orderByDesc('id')
             ->value('type');

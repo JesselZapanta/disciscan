@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\SchoolTime;
 use Database\Factories\ComplianceFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,5 +36,12 @@ class Compliance extends Model
     public function photoEvidences(): HasMany
     {
         return $this->hasMany(PhotoEvidence::class);
+    }
+
+    public function scopeCreatedDuring(Builder $query, ?string $period): Builder
+    {
+        $range = SchoolTime::periodRange($period);
+
+        return $range === null ? $query : $query->whereBetween('created_at', $range);
     }
 }

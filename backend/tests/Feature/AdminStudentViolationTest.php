@@ -6,6 +6,7 @@ use App\Models\StudentViolation;
 use App\Models\User;
 use App\Models\ViolationType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
@@ -55,6 +56,50 @@ it('lists students with violations and their resolved or non-compliant status, w
         ->assertJsonPath('meta.total', 3)
         ->assertJsonPath('meta.current_page', 2)
         ->assertJsonMissing(['id_number' => '2410001']);
+});
+
+it('filters students by latest violation period and sorts by latest violation', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->travelTo(Carbon::parse('2026-10-01 02:00:00'));
+
+    $today = Student::factory()->create(['id_number' => '2610001']);
+    $lastWeek = Student::factory()->create(['id_number' => '2610002']);
+    $lastMonth = Student::factory()->create(['id_number' => '2610003']);
+    Student::factory()->create(['id_number' => '2610004']);
+
+    foreach ([
+        [$today, '2026-10-01 02:00:00'],
+        [$lastWeek, '2026-09-24 02:00:00'],
+        [$lastMonth, '2026-09-01 02:00:00'],
+    ] as [$student, $time]) {
+        StudentViolation::factory()->create([
+            'student_id' => $student->id,
+            'created_at' => Carbon::parse($time),
+        ]);
+    }
+
+    foreach (['daily', 'weekly', 'monthly'] as $period) {
+        $this->withHeaders(apiAs($admin))
+            ->getJson("/api/admin/student-violations?period={$period}")
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id_number', '2610001');
+    }
+
+    $response = $this->withHeaders(apiAs($admin))
+        ->getJson('/api/admin/student-violations?period=all')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 3)
+        ->assertJsonPath('data.0.id_number', '2610001')
+        ->assertJsonPath('data.1.id_number', '2610002')
+        ->assertJsonPath('data.2.id_number', '2610003');
+
+    expect($response->json('data.0.last_violation_at'))->not->toBeNull();
+
+    $this->withHeaders(apiAs($admin))
+        ->getJson('/api/admin/student-violations?period=all&sort_dir=asc')
+        ->assertOk()
+        ->assertJsonPath('data.0.id_number', '2610003');
 });
 
 it('denies non-admin roles and guests from student violations', function () {

@@ -25,6 +25,7 @@ import {
 import { cn } from '@/lib/utils'
 import StatusChip from '@/components/StatusChip'
 import { useToast } from '@/components/ui/toast'
+import { formatTime } from '../../../utils/datetime.js'
 import { getStudentViolations, resolveAllViolations, resolveViolation, unresolveAllViolations } from '../../../services/admin/studentViolations'
 
 function toApiDate(date) {
@@ -32,15 +33,6 @@ function toApiDate(date) {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
-}
-
-function formatTime(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  })
 }
 
 function formatDay(dateString) {

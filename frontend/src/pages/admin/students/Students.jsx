@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Pencil, Plus, Trash2, ChevronDown, ChevronUp, FileSpreadsheet, QrCode, Loader2 } from 'lucide-react'
 import QRCode from 'qrcode'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react'
 import StudentFormDialog from './StudentFormDialog.jsx'
+import { FilterField, FilterPanel, SearchField, filterSelectTriggerClass } from '@/components/FilterPanel'
 import { generateStudentPass, studentQrText } from '../../../utils/studentPass.js'
 import {
   Dialog,
@@ -200,6 +200,17 @@ export default function Students() {
     return [...set].filter((p) => p >= 1 && p <= lastPage).sort((a, b) => a - b)
   })()
 
+  const activeAcademicYear = academicYears.find((academicYear) => academicYear.status === 'active')
+  const defaultAcademicYearId = activeAcademicYear ? String(activeAcademicYear.id) : 'ALL'
+  const hasActiveFilters = searchInput !== '' || academicYearId !== defaultAcademicYearId
+
+  function clearFilters() {
+    setSearchInput('')
+    setSearch('')
+    setAcademicYearId(defaultAcademicYearId)
+    setPage(1)
+  }
+
   return (
     <div className="min-h-full dot-grid">
       <header className="border-b border-border px-6 lg:px-10 py-5 flex items-center justify-between flex-wrap gap-4">
@@ -235,39 +246,46 @@ export default function Students() {
       </header>
 
       <div className="px-6 lg:px-10 py-8">
-        {/* filter bar */}
-        <div className="flex flex-wrap items-center gap-3 mb-6">
-          <div className="flex items-center bg-card border border-border rounded px-3 py-2 gap-2 flex-1 min-w-[220px]">
-            <MagnifyingGlassIcon className="size-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search by ID number, name, contact, or program"
-              className="bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground/60 flex-1"
-            />
-          </div>
-          <Select value={academicYearId} onValueChange={(value) => { setAcademicYearId(value); setPage(1) }}>
-            <SelectTrigger className="w-fit min-w-[240px] h-auto bg-card border-border rounded px-3 py-2.5 text-xs font-mono text-muted-foreground uppercase">
-              <SelectValue>
-                {(value) => {
-                  const academicYear = academicYears.find((ay) => String(ay.id) === value)
-                  return academicYear ? `${academicYear.code} · ${academicYear.description}` : 'ALL ACADEMIC YEARS'
-                }}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL" className="uppercase">
-                ALL ACADEMIC YEARS
-              </SelectItem>
-              {academicYears.map((academicYear) => (
-                <SelectItem key={academicYear.id} value={String(academicYear.id)} className="uppercase">
-                  {academicYear.code} · {academicYear.description}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <FilterPanel hasActiveFilters={hasActiveFilters} onClear={clearFilters}>
+          <SearchField
+            id="students-search"
+            className="sm:col-span-2 lg:col-span-8"
+            value={searchInput}
+            onChange={setSearchInput}
+            onClear={() => {
+              setSearchInput('')
+              setSearch('')
+              setPage(1)
+            }}
+            placeholder="Search by ID number, name, contact, or program"
+          />
+          <FilterField label="Academic year" htmlFor="students-academic-year" className="sm:col-span-2 lg:col-span-4">
+            <Select value={academicYearId} onValueChange={(value) => { setAcademicYearId(value); setPage(1) }}>
+              <SelectTrigger id="students-academic-year" className={filterSelectTriggerClass}>
+                <SelectValue className="min-w-0">
+                  {(value) => {
+                    const academicYear = academicYears.find((ay) => String(ay.id) === value)
+                    return (
+                      <span className="min-w-0 truncate">
+                        {academicYear
+                          ? `${academicYear.code} · ${academicYear.description}`
+                          : 'All academic years'}
+                      </span>
+                    )
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All academic years</SelectItem>
+                {academicYears.map((academicYear) => (
+                  <SelectItem key={academicYear.id} value={String(academicYear.id)}>
+                    {academicYear.code} · {academicYear.description}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+        </FilterPanel>
 
         {/* students table */}
         <div className="border border-border bg-card rounded-lg overflow-hidden">

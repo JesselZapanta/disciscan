@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Guard\UpdateVisitorRegistrationRequest;
 use App\Http\Resources\VisitorRegistrationResource;
 use App\Models\VisitorRegistration;
+use App\Support\SchoolTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -93,7 +94,7 @@ class VisitorScanController extends Controller
 
     private function visitDateIsToday(VisitorRegistration $visitor): bool
     {
-        return $visitor->visit_date !== null && $visitor->visit_date->isToday();
+        return $visitor->visit_date?->toDateString() === SchoolTime::today()->toDateString();
     }
 
     private function parseRecordNo(string $recordNo): ?int

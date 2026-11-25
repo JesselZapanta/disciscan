@@ -3,47 +3,20 @@ import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import QRCode from 'qrcode'
 import CornerBracket from '../../../components/CornerBracket.jsx'
+import VehicleDetailsFields from '../../../components/VehicleDetailsFields.jsx'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
+import { visitPurposes, validIdTypes, genders } from '../../../constants/visitor.js'
 import { registerVisitor } from '../../../services/visitors.js'
 import { generateEntryPass } from '../../../utils/visitorPass.js'
-
-const visitPurposes = [
-  'Meeting with faculty/staff',
-  'Parent / guardian visit',
-  'Enrollment / records',
-  'Library visit',
-  'Job interview',
-  'OJT / internship',
-  'Delivery',
-  'Event attendance',
-  'Maintenance / repair',
-  'Other',
-]
-
-const validIdTypes = [
-  "Driver's License",
-  'Passport',
-  'National ID',
-  'UMID (SSS)',
-  'GSIS eCard',
-  'PRC License',
-  'Postal ID',
-  'PhilHealth ID',
-  'TIN ID',
-  "Voter's ID",
-  'Senior Citizen ID',
-  'PWD ID',
-  'School ID',
-  'Company / Employee ID',
-  'Barangay ID',
-]
 
 const initialForm = {
   fullname: '',
   contact: '',
+  age: '',
+  gender: '',
   purpose: '',
   purpose_other: '',
   person_office_to_visit: '',
@@ -51,6 +24,13 @@ const initialForm = {
   id_number: '',
   visit_date: null,
   website: '',
+  with_vehicle: false,
+  plate_number: '',
+  driver_is_visitor: true,
+  driver_name: '',
+  driver_age: '',
+  driver_gender: '',
+  passenger_count: 0,
 }
 
 export default function VisitorRegistration() {
@@ -83,6 +63,8 @@ export default function VisitorRegistration() {
       const record = await registerVisitor({
         fullname: form.fullname,
         contact: contactDigits,
+        age: form.age === '' ? null : Number(form.age),
+        gender: form.gender,
         purpose: form.purpose,
         purpose_other: form.purpose === 'Other' ? form.purpose_other : null,
         person_office_to_visit: form.person_office_to_visit,
@@ -90,6 +72,13 @@ export default function VisitorRegistration() {
         id_number: form.id_number,
         visit_date: form.visit_date ? format(form.visit_date, 'yyyy-MM-dd') : null,
         website: form.website,
+        with_vehicle: form.with_vehicle,
+        plate_number: form.plate_number,
+        driver_is_visitor: form.driver_is_visitor,
+        driver_name: form.driver_name,
+        driver_age: form.driver_age === '' ? null : Number(form.driver_age),
+        driver_gender: form.driver_gender,
+        passenger_count: Number(form.passenger_count || 0),
       })
 
       const qrText = JSON.stringify({
@@ -131,7 +120,7 @@ export default function VisitorRegistration() {
       </header>
 
       <div className="px-6 lg:px-10 py-8 flex justify-center">
-        <div className="w-full max-w-lg">
+        <div className="w-full max-w-2xl">
           <div className="text-center mb-7">
             <p className="text-muted-foreground text-sm">
               Complete this form to generate the visitor's entry QR code. Show it at the gate.
@@ -181,6 +170,40 @@ export default function VisitorRegistration() {
                     <p className="text-xs text-destructive">{errors.contact?.[0] ?? ''}</p>
                     <span className="text-[10px] font-mono text-muted-foreground">{form.contact.replace(/\D/g, '').length}/11</span>
                   </div>
+                </div>
+                <div className="space-y-2">
+                  <label className="block text-xs font-mono text-muted-foreground uppercase tracking-wide">
+                    Age
+                  </label>
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={120}
+                    placeholder="e.g. 28"
+                    value={form.age}
+                    onChange={(e) => update('age')(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                    className="h-auto bg-secondary border-border rounded px-4 py-3 placeholder:text-muted-foreground/60"
+                  />
+                  <p className="min-h-[1rem] text-xs text-destructive mt-1">{errors.age?.[0] ?? ''}</p>
+                </div>
+                <div className="space-y-2">
+                  <label className="block text-xs font-mono text-muted-foreground uppercase tracking-wide">
+                    Gender
+                  </label>
+                  <Select value={form.gender} onValueChange={update('gender')}>
+                    <SelectTrigger className="w-full h-auto! bg-secondary border-border rounded px-4 py-3 text-sm text-muted-foreground">
+                      <SelectValue placeholder="Select gender" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {genders.map((gender) => (
+                        <SelectItem key={gender} value={gender}>
+                          {gender}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="min-h-[1rem] text-xs text-destructive mt-1">{errors.gender?.[0] ?? ''}</p>
                 </div>
               </div>
               <div className="space-y-2">
@@ -273,6 +296,7 @@ export default function VisitorRegistration() {
                 />
                 <p className="min-h-[1rem] text-xs text-destructive mt-1">{errors.visit_date?.[0] ?? ''}</p>
               </div>
+              <VehicleDetailsFields form={form} errors={errors} onChange={update} />
 
               {error && (
                 <p className="text-xs font-mono text-status-flagged text-center">

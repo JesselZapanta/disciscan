@@ -4,6 +4,7 @@ namespace App\Http\Resources\Admin;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Carbon;
 
 class StudentResource extends JsonResource
 {
@@ -29,6 +30,11 @@ class StudentResource extends JsonResource
             'status' => $this->non_compliant_count === null
                 ? null
                 : ($this->non_compliant_count > 0 ? 'Non-compliant' : 'Resolved'),
+            'last_scanned_at' => $this->last_scanned_at?->toIso8601String(),
+            'last_log_type' => $this->last_log_type,
+            'last_violation_at' => $this->last_violation_at
+                ? Carbon::parse($this->last_violation_at)->toIso8601String()
+                : null,
             'created_at' => $this->created_at,
         ];
     }

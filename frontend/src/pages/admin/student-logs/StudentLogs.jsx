@@ -1,12 +1,37 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronDown, ChevronUp, Eye } from 'lucide-react'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
+import { FilterField, FilterPanel, SearchField, filterSelectTriggerClass } from '@/components/FilterPanel'
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table'
+import { formatDateTime } from '../../../utils/datetime.js'
 import * as studentLogService from '../../../services/admin/studentLogs'
 import * as academicYearService from '../../../services/admin/academicYears'
+
+const periodOptions = [
+  { label: 'ALL DATES', value: 'all' },
+  { label: 'DAILY', value: 'daily' },
+  { label: 'WEEKLY', value: 'weekly' },
+  { label: 'MONTHLY', value: 'monthly' },
+]
+
+const attendanceConfig = {
+  in: { label: 'CHECKED IN', chip: 'text-status-cleared border-status-cleared/40 bg-status-cleared/10', dot: 'bg-status-cleared' },
+  out: { label: 'CHECKED OUT', chip: 'text-info border-info/40 bg-info/10', dot: 'bg-info' },
+}
+
+const attendanceFallback = { label: 'NO LOG', chip: 'text-muted-foreground border-border bg-secondary/60', dot: 'bg-muted-foreground/50' }
+
+function AttendanceStatusChip({ type }) {
+  const config = attendanceConfig[type] || attendanceFallback
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-xs font-mono rounded-full px-2.5 py-1 border ${config.chip}`}>
+      <span className={`inline-block h-1.5 w-1.5 rounded-full ${config.dot}`} />
+      {config.label}
+    </span>
+  )
+}
 
 function initialsOf(student) {
   const initials = [student.firstname, student.middlename, student.lastname]
@@ -27,6 +52,7 @@ export default function StudentLogs() {
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [academicYearId, setAcademicYearId] = useState('ALL')
+  const [period, setPeriod] = useState('all')
   const [page, setPage] = useState(1)
   const [sortDir, setSortDir] = useState('desc')
   const [total, setTotal] = useState(0)
@@ -73,6 +99,7 @@ export default function StudentLogs() {
       .listStudentLogs({
         search,
         academic_year_id: academicYearId === 'ALL' ? undefined : academicYearId,
+        period,
         page,
         per_page: 10,
         sort_dir: sortDir,
@@ -94,7 +121,7 @@ export default function StudentLogs() {
     return () => {
       cancelled = true
     }
-  }, [search, academicYearId, page, sortDir, academicYearsLoaded])
+  }, [search, academicYearId, period, page, sortDir, academicYearsLoaded])
 
   function handleSortToggle() {
     setSortDir((dir) => (dir === 'desc' ? 'asc' : 'desc'))
@@ -109,6 +136,25 @@ export default function StudentLogs() {
     const set = new Set([1, page - 1, page, page + 1, lastPage])
     return [...set].filter((p) => p >= 1 && p <= lastPage).sort((a, b) => a - b)
   })()
+
+  const activeAcademicYear = academicYears.find((academicYear) => academicYear.status === 'active')
+  const defaultAcademicYearId = activeAcademicYear ? String(activeAcademicYear.id) : 'ALL'
+  const hasActiveFilters =
+    searchInput !== '' || period !== 'all' || academicYearId !== defaultAcademicYearId
+
+  function clearSearch() {
+    setSearchInput('')
+    setSearch('')
+    setPage(1)
+  }
+
+  function clearFilters() {
+    setSearchInput('')
+    setSearch('')
+    setPeriod('all')
+    setAcademicYearId(defaultAcademicYearId)
+    setPage(1)
+  }
 
   return (
     <div className="min-h-full">
@@ -127,39 +173,56 @@ export default function StudentLogs() {
       </header>
 
       <div className="px-6 lg:px-10 py-8">
-        {/* filter bar */}
-        <div className="flex flex-wrap items-center gap-3 mb-6">
-          <div className="flex items-center bg-card border border-border rounded px-3 py-2 gap-2 flex-1 min-w-[220px]">
-            <MagnifyingGlassIcon className="size-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search by ID number, name, contact, or program"
-              className="bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground/60 flex-1"
-            />
-          </div>
-          <Select value={academicYearId} onValueChange={(value) => { setAcademicYearId(value); setPage(1) }}>
-            <SelectTrigger className="w-fit min-w-[240px] h-auto bg-card border-border rounded px-3 py-2.5 text-xs font-mono text-muted-foreground uppercase">
-              <SelectValue>
-                {(value) => {
-                  const academicYear = academicYears.find((ay) => String(ay.id) === value)
-                  return academicYear ? `${academicYear.code} · ${academicYear.description}` : 'ALL ACADEMIC YEARS'
-                }}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL" className="uppercase">
-                ALL ACADEMIC YEARS
-              </SelectItem>
-              {academicYears.map((academicYear) => (
-                <SelectItem key={academicYear.id} value={String(academicYear.id)} className="uppercase">
-                  {academicYear.code} · {academicYear.description}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <FilterPanel hasActiveFilters={hasActiveFilters} onClear={clearFilters}>
+          <SearchField
+            id="student-logs-search"
+            className="sm:col-span-2 lg:col-span-6"
+            value={searchInput}
+            onChange={setSearchInput}
+            onClear={clearSearch}
+            placeholder="ID number, name, contact, or program"
+          />
+          <FilterField label="Academic year" htmlFor="student-logs-academic-year" className="lg:col-span-3">
+            <Select value={academicYearId} onValueChange={(value) => { setAcademicYearId(value); setPage(1) }}>
+              <SelectTrigger id="student-logs-academic-year" className={filterSelectTriggerClass}>
+                <SelectValue className="min-w-0">
+                  {(value) => {
+                    const academicYear = academicYears.find((ay) => String(ay.id) === value)
+                    return (
+                      <span className="min-w-0 truncate">
+                        {academicYear
+                          ? `${academicYear.code} · ${academicYear.description}`
+                          : 'All academic years'}
+                      </span>
+                    )
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All academic years</SelectItem>
+                {academicYears.map((academicYear) => (
+                  <SelectItem key={academicYear.id} value={String(academicYear.id)}>
+                    {academicYear.code} · {academicYear.description}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+          <FilterField label="Period" htmlFor="student-logs-period" className="lg:col-span-3">
+            <Select value={period} onValueChange={(value) => { setPeriod(value); setPage(1) }}>
+              <SelectTrigger id="student-logs-period" className={`${filterSelectTriggerClass} uppercase`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {periodOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value} className="uppercase">
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+        </FilterPanel>
 
         {/* students table */}
         <div className="border border-border bg-card rounded-lg overflow-hidden">
@@ -174,13 +237,19 @@ export default function StudentLogs() {
                     className="inline-flex items-center gap-1 h-auto! p-0 hover:text-foreground"
                     title={sortDir === 'desc' ? 'Sorted descending — click for ascending' : 'Sorted ascending — click for descending'}
                   >
-                    ID
+                    Last Scan
                     {sortDir === 'desc' ? (
                       <ChevronDown className="size-3" />
                     ) : (
                       <ChevronUp className="size-3" />
                     )}
                   </Button>
+                </TableHead>
+                <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
+                  Status
+                </TableHead>
+                <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
+                  ID
                 </TableHead>
                 <TableHead className="px-5 py-3.5 text-[11px] font-mono text-muted-foreground uppercase tracking-wide">
                   ID Number
@@ -200,20 +269,26 @@ export default function StudentLogs() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-12 text-center text-muted-foreground font-mono text-xs">
+                  <TableCell colSpan={8} className="py-12 text-center text-muted-foreground font-mono text-xs">
                     LOADING STUDENTS…
                   </TableCell>
                 </TableRow>
               ) : students.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-12 text-center text-muted-foreground">
+                  <TableCell colSpan={8} className="py-12 text-center text-muted-foreground">
                     <div className="text-2xl mb-2 text-info">◉</div>
-                    {error || 'No students found'}
+                    {error || 'No students with logs found'}
                   </TableCell>
                 </TableRow>
               ) : (
                 students.map((student) => (
                   <TableRow key={student.id}>
+                    <TableCell className="px-5 py-3.5 whitespace-nowrap font-mono text-xs text-muted-foreground">
+                      {formatDateTime(student.last_scanned_at)}
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5">
+                      <AttendanceStatusChip type={student.last_log_type} />
+                    </TableCell>
                     <TableCell className="px-5 py-3.5 font-mono text-xs text-muted-foreground">
                       #{student.id}
                     </TableCell>

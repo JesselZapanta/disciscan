@@ -89,6 +89,8 @@ class StudentTimeLogSeeder extends Seeder
             StudentTimeLog::insert($rows);
         }
 
+        $students->each(fn (Student $student) => $student->refreshLastScan());
+
         $this->command->info("Seeded {$created} time logs for {$students->count()} students from ".self::DATE_FROM.' to '.self::DATE_TO.'.');
     }
 

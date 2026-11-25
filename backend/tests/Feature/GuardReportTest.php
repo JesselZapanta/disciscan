@@ -93,7 +93,7 @@ it('returns visitor aggregates scoped to the guard', function () {
     $guard = guardReporter();
     $other = User::factory()->create(['role' => 'guard']);
     $mine = VisitorRegistration::factory()->create(['fullname' => 'Jane Doe', 'visit_date' => today(), 'status' => 'checked_in', 'purpose' => 'Meeting']);
-    VisitorTimeLog::factory()->create(['visitor_registration_id' => $mine->id, 'type' => 'in', 'time' => now()->setTime(9, 0), 'performed_by' => $guard->id]);
+    VisitorTimeLog::factory()->create(['visitor_registration_id' => $mine->id, 'type' => 'in', 'time' => now()->setTime(1, 0), 'performed_by' => $guard->id]);
 
     $theirs = VisitorRegistration::factory()->create(['fullname' => 'John Smith', 'visit_date' => today(), 'status' => 'pending']);
     VisitorTimeLog::factory()->create(['visitor_registration_id' => $theirs->id, 'type' => 'in', 'time' => now()->setTime(10, 0), 'performed_by' => $other->id]);

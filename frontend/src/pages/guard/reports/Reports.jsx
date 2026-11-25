@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   BarChart3,
   CalendarCheck2,
-  Filter,
   Loader2,
   Printer,
   ShieldCheck,
@@ -11,8 +10,8 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DatePicker } from '@/components/ui/date-picker'
-import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { FilterField, FilterPanel, filterSelectTriggerClass } from '@/components/FilterPanel'
 import Logo from '@/components/Logo.jsx'
 import { MultiLineChart } from '@/components/dashboard/Charts.jsx'
 import { listAcademicYears } from '../../../services/guard/academicYears'
@@ -333,100 +332,86 @@ export default function Reports() {
           </div>
 
           {/* Filters */}
-          <div className="mt-6 border border-border bg-card rounded-lg p-4">
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-muted-foreground">
-                <Filter className="w-3.5 h-3.5" /> FILTERS
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={resetFilters}
-                className="h-auto rounded px-3 py-1.5 text-[10px] font-mono text-muted-foreground hover:text-foreground"
-              >
-                CLEAR FILTERS
-              </Button>
-            </div>
-            <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))]">
-              <div className="space-y-1.5">
-                <Label className="text-[10px] font-mono text-muted-foreground uppercase tracking-wide">From</Label>
-                <DatePicker value={from} onChange={setFrom} placeholder="Start date" />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-[10px] font-mono text-muted-foreground uppercase tracking-wide">To</Label>
-                <DatePicker value={to} onChange={setTo} placeholder="End date" />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-[10px] font-mono text-muted-foreground uppercase tracking-wide">Academic year</Label>
-                <Select value={academicYearId} onValueChange={setAcademicYearId}>
-                  <SelectTrigger className="w-full h-auto bg-secondary border-border rounded px-4 py-3 text-sm data-[size=default]:!h-auto">
-                    <SelectValue placeholder="All years">
+          <FilterPanel
+            hasActiveFilters
+            onClear={resetFilters}
+            title="Filters"
+            className="mt-6 mb-0"
+            gridClassName="mt-3 grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))]"
+          >
+            <FilterField label="From">
+              <DatePicker value={from} onChange={setFrom} placeholder="Start date" />
+            </FilterField>
+            <FilterField label="To">
+              <DatePicker value={to} onChange={setTo} placeholder="End date" />
+            </FilterField>
+            <FilterField label="Academic year">
+              <Select value={academicYearId} onValueChange={setAcademicYearId}>
+                <SelectTrigger className={filterSelectTriggerClass}>
+                  <SelectValue placeholder="All years">
+                    {(value) => {
+                      const year = academicYears.find((y) => String(y.id) === String(value ?? ''))
+                      return (
+                        <span className={!value ? 'text-muted-foreground' : ''}>
+                          {year ? year.description || year.code : 'All years'}
+                        </span>
+                      )
+                    }}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">All years</SelectItem>
+                  {academicYears.map((year) => (
+                    <SelectItem key={year.id} value={String(year.id)}>
+                      {year.code} — {year.description}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
+            {showStatus && (
+              <FilterField label="Status">
+                <Select value={status} onValueChange={setStatus}>
+                  <SelectTrigger className={filterSelectTriggerClass}>
+                    <SelectValue placeholder="All statuses" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STATUS_OPTIONS[type].map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FilterField>
+            )}
+            {showCategory && (
+              <FilterField label="Category">
+                <Select value={category} onValueChange={setCategory}>
+                  <SelectTrigger className={filterSelectTriggerClass}>
+                    <SelectValue placeholder="All categories">
                       {(value) => {
-                        const year = academicYears.find((y) => String(y.id) === String(value ?? ''))
+                        const vt = violationTypes.find((t) => String(t.id) === String(value ?? ''))
                         return (
                           <span className={!value ? 'text-muted-foreground' : ''}>
-                            {year ? year.description || year.code : 'All years'}
+                            {vt ? vt.name : 'All categories'}
                           </span>
                         )
                       }}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All years</SelectItem>
-                    {academicYears.map((year) => (
-                      <SelectItem key={year.id} value={String(year.id)}>
-                        {year.code} — {year.description}
+                    <SelectItem value="">All categories</SelectItem>
+                    {violationTypes.map((vt) => (
+                      <SelectItem key={vt.id} value={String(vt.id)}>
+                        {vt.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              {showStatus && (
-                <div className="space-y-1.5">
-                  <Label className="text-[10px] font-mono text-muted-foreground uppercase tracking-wide">Status</Label>
-                  <Select value={status} onValueChange={setStatus}>
-                    <SelectTrigger className="w-full h-auto bg-secondary border-border rounded px-4 py-3 text-sm data-[size=default]:!h-auto">
-                      <SelectValue placeholder="All statuses" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {STATUS_OPTIONS[type].map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-              {showCategory && (
-                <div className="space-y-1.5">
-                  <Label className="text-[10px] font-mono text-muted-foreground uppercase tracking-wide">Category</Label>
-                  <Select value={category} onValueChange={setCategory}>
-                    <SelectTrigger className="w-full h-auto bg-secondary border-border rounded px-4 py-3 text-sm data-[size=default]:!h-auto">
-                      <SelectValue placeholder="All categories">
-                        {(value) => {
-                          const vt = violationTypes.find((t) => String(t.id) === String(value ?? ''))
-                          return (
-                            <span className={!value ? 'text-muted-foreground' : ''}>
-                              {vt ? vt.name : 'All categories'}
-                            </span>
-                          )
-                        }}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="">All categories</SelectItem>
-                      {violationTypes.map((vt) => (
-                        <SelectItem key={vt.id} value={String(vt.id)}>
-                          {vt.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-            </div>
-          </div>
+              </FilterField>
+            )}
+          </FilterPanel>
         </div>
       </div>
 

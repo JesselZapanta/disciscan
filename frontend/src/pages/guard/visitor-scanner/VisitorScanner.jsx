@@ -31,6 +31,7 @@ import {
   lookupVisitor,
   updateVisitor,
 } from '../../../services/guard/visitors.js'
+import { dateKeyInServerTimeZone, formatDate, formatTime } from '../../../utils/datetime.js'
 import { playFailure, playSuccess, unlockAudio } from '../../../utils/scannerSounds.js'
 
 const statusConfig = {
@@ -41,26 +42,8 @@ const statusConfig = {
 
 const statusFallback = { label: 'UNKNOWN', chip: 'text-muted-foreground border-border bg-secondary/60', dot: 'bg-muted-foreground/50' }
 
-function formatTime(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  })
-}
-
-function formatDate(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
-}
-
 function todayString() {
-  return format(new Date(), 'yyyy-MM-dd')
+  return dateKeyInServerTimeZone()
 }
 
 function parseDecodedText(text) {
@@ -80,12 +63,21 @@ function prefillForm(visitor) {
   return {
     fullname: visitor.fullname || '',
     contact: visitor.contact || '',
+    age: visitor.age ?? '',
+    gender: visitor.gender || '',
     purpose: visitor.purpose || '',
     purpose_other: visitor.purpose_other || '',
     person_office_to_visit: visitor.person_office_to_visit || '',
     id_type: visitor.id_type || '',
     id_number: visitor.id_number || '',
     visit_date: visitor.visit_date ? new Date(`${visitor.visit_date}T00:00:00`) : null,
+    with_vehicle: Boolean(visitor.with_vehicle),
+    plate_number: visitor.plate_number || '',
+    driver_is_visitor: !visitor.driver_name,
+    driver_name: visitor.driver_name || '',
+    driver_age: visitor.driver_age ?? '',
+    driver_gender: visitor.driver_gender || '',
+    passenger_count: visitor.passenger_count ?? 0,
   }
 }
 
@@ -242,12 +234,21 @@ export default function VisitorScanner() {
     return (
       form.fullname !== current.fullname ||
       form.contact !== current.contact ||
+      String(form.age) !== String(current.age) ||
+      form.gender !== current.gender ||
       form.purpose !== current.purpose ||
       form.purpose_other !== current.purpose_other ||
       form.person_office_to_visit !== current.person_office_to_visit ||
       form.id_type !== current.id_type ||
       form.id_number !== current.id_number ||
-      visitDate !== currentDate
+      visitDate !== currentDate ||
+      form.with_vehicle !== current.with_vehicle ||
+      form.plate_number !== current.plate_number ||
+      form.driver_is_visitor !== current.driver_is_visitor ||
+      form.driver_name !== current.driver_name ||
+      String(form.driver_age) !== String(current.driver_age) ||
+      form.driver_gender !== current.driver_gender ||
+      String(form.passenger_count) !== String(current.passenger_count)
     )
   }
 
@@ -255,12 +256,21 @@ export default function VisitorScanner() {
     return {
       fullname: form.fullname,
       contact: form.contact.replace(/\D/g, '').slice(0, 11),
+      age: form.age === '' ? null : Number(form.age),
+      gender: form.gender,
       purpose: form.purpose,
       purpose_other: form.purpose === 'Other' ? form.purpose_other : null,
       person_office_to_visit: form.person_office_to_visit,
       id_type: form.id_type,
       id_number: form.id_number,
       visit_date: form.visit_date ? format(form.visit_date, 'yyyy-MM-dd') : null,
+      with_vehicle: form.with_vehicle,
+      plate_number: form.plate_number,
+      driver_is_visitor: form.driver_is_visitor,
+      driver_name: form.driver_name,
+      driver_age: form.driver_age === '' ? null : Number(form.driver_age),
+      driver_gender: form.driver_gender,
+      passenger_count: Number(form.passenger_count || 0),
     }
   }
 

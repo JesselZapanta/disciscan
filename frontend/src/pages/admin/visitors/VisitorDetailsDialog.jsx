@@ -9,9 +9,11 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { formatLongDate, formatLongDateTime, formatTime } from '../../../utils/datetime.js'
 import {
   Building2,
   CalendarDays,
+  Car,
   CircleUserRound,
   Clock,
   Hash,
@@ -21,6 +23,7 @@ import {
   QrCode,
   Target,
   UserRound,
+  Users,
   X,
 } from 'lucide-react'
 
@@ -31,28 +34,6 @@ const statusConfig = {
 }
 
 const statusFallback = { label: 'UNKNOWN', chip: 'text-muted-foreground border-border bg-secondary/60', dot: 'bg-muted-foreground/50' }
-
-function formatDate(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-}
-
-function formatTime(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-}
-
-function formatDateTime(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleString('en-US', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  })
-}
 
 function Field({ icon: Icon, label, value, mono = false, wide = false }) {
   return (
@@ -130,7 +111,9 @@ export default function VisitorDetailsDialog({ visitor, open, onOpenChange }) {
             <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
               <Field icon={UserRound} label="Type" value={visitor?.type === 'student' ? 'Student' : 'Visitor'} />
               <Field icon={Phone} label="Contact number" value={visitor?.contact || '—'} mono />
-              <Field icon={CalendarDays} label="Date of visit" value={formatDate(visitor?.visit_date)} mono />
+              <Field icon={UserRound} label="Age" value={visitor?.age ?? '—'} mono />
+              <Field icon={UserRound} label="Gender" value={visitor?.gender || '—'} />
+              <Field icon={CalendarDays} label="Date of visit" value={formatLongDate(visitor?.visit_date)} mono />
               <Field icon={Target} label="Purpose of visit" value={visitor?.purpose || '—'} wide />
               {visitor?.purpose === 'Other' && (
                 <Field icon={Target} label="Specified purpose" value={visitor?.purpose_other || '—'} wide />
@@ -143,9 +126,30 @@ export default function VisitorDetailsDialog({ visitor, open, onOpenChange }) {
               />
               <Field icon={Hash} label="Valid ID type" value={visitor?.id_type || '—'} />
               <Field icon={Hash} label="ID number" value={visitor?.id_number || '—'} mono />
-              <Field icon={Clock} label="Registered" value={formatDateTime(visitor?.created_at)} wide />
+              <Field icon={Clock} label="Registered" value={formatLongDateTime(visitor?.created_at)} wide />
             </dl>
           </div>
+
+          {/* vehicle information */}
+          {visitor?.with_vehicle && (
+            <div className="mt-5 rounded-lg border border-border bg-secondary/40 p-4">
+              <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                <Car className="size-3" />
+                Vehicle Information
+              </div>
+              <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+                <Field icon={Car} label="Plate number" value={visitor?.plate_number || '—'} mono />
+                <Field icon={UserRound} label="Driver" value={visitor?.driver_name || 'Visitor (self)'} />
+                {visitor?.driver_name && (
+                  <>
+                    <Field icon={UserRound} label="Driver age" value={visitor?.driver_age ?? '—'} mono />
+                    <Field icon={UserRound} label="Driver gender" value={visitor?.driver_gender || '—'} />
+                  </>
+                )}
+                <Field icon={Users} label="Passengers (excl. driver)" value={visitor?.passenger_count ?? 0} mono />
+              </dl>
+            </div>
+          )}
 
           {/* visit log */}
           {timeLogs.length > 0 && (
@@ -192,7 +196,7 @@ export default function VisitorDetailsDialog({ visitor, open, onOpenChange }) {
                       </div>
                       <div className="shrink-0 text-right">
                         <div className="text-xs font-mono font-semibold text-foreground">{formatTime(log.time)}</div>
-                        <div className="text-[11px] text-muted-foreground">{formatDate(log.time)}</div>
+                        <div className="text-[11px] text-muted-foreground">{formatLongDate(log.time)}</div>
                       </div>
                     </div>
                   )
