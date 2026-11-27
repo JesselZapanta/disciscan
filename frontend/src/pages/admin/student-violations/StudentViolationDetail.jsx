@@ -215,6 +215,7 @@ export default function StudentViolationDetail() {
     resolveViolation(violation.id)
       .then(() => {
         updateViolationStatus(violation.id, 'Resolved')
+        window.dispatchEvent(new CustomEvent('student-violation:updated'))
         toast({
           variant: 'success',
           title: 'Violation resolved',
@@ -254,6 +255,7 @@ export default function StudentViolationDetail() {
             violations: day.violations.map((v) => ({ ...v, status: 'Resolved' })),
           })),
         }))
+        window.dispatchEvent(new CustomEvent('student-violation:updated'))
         const resolved = res.resolved ?? 0
         toast({
           variant: 'success',
@@ -300,6 +302,7 @@ export default function StudentViolationDetail() {
           })),
         }))
         setUndoIds([])
+        window.dispatchEvent(new CustomEvent('student-violation:updated'))
         toast({
           variant: 'success',
           title: 'Resolve-all undone',

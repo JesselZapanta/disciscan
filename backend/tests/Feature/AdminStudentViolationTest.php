@@ -256,3 +256,42 @@ it('denies non-admin roles and guests from resolving violations', function () {
         ->postJson("/api/admin/student-violations/{$violation->id}/resolve")
         ->assertForbidden();
 });
+
+it('returns the count of students with pending non-resolved violations', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $studentOne = Student::factory()->create();
+    $studentTwo = Student::factory()->create();
+    $studentThree = Student::factory()->create();
+
+    // studentOne has 2 pending violations
+    StudentViolation::factory()->count(2)->create(['student_id' => $studentOne->id]);
+    // studentTwo has 1 pending violation
+    StudentViolation::factory()->create(['student_id' => $studentTwo->id]);
+    // studentThree has only a resolved violation
+    StudentViolation::factory()->create(['student_id' => $studentThree->id, 'status' => 'Resolved']);
+
+    $this->withHeaders(apiAs($admin))
+        ->getJson('/api/admin/student-violations/pending-count')
+        ->assertOk()
+        ->assertJsonPath('pending_students', 2);
+});
+
+it('returns zero pending student violations when none exist', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $student = Student::factory()->create();
+
+    StudentViolation::factory()->create(['student_id' => $student->id, 'status' => 'Resolved']);
+
+    $this->withHeaders(apiAs($admin))
+        ->getJson('/api/admin/student-violations/pending-count')
+        ->assertOk()
+        ->assertJsonPath('pending_students', 0);
+});
+
+it('forbids guards from the pending violation count', function () {
+    $guard = User::factory()->create(['role' => 'guard']);
+
+    $this->withHeaders(apiAs($guard))
+        ->getJson('/api/admin/student-violations/pending-count')
+        ->assertStatus(403);
+});

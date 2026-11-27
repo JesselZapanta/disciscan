@@ -135,6 +135,7 @@ export default function Compliance() {
 
   function handleSaved(label) {
     setRefreshKey((k) => k + 1)
+    window.dispatchEvent(new CustomEvent('compliance:updated'))
     toast({
       variant: 'success',
       title: 'Compliance record updated',

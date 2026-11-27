@@ -334,3 +334,37 @@ it('includes the admin name as noted_by on the compliance slip', function () {
         ->assertOk()
         ->assertJsonPath('data.noted_by', 'Jane Admin');
 });
+
+it('returns the count of pending non-compliant compliances', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $room = Room::factory()->create();
+
+    Compliance::factory()->create(['room_id' => $room->id, 'status' => 'Non-Compliant']);
+    Compliance::factory()->create(['room_id' => $room->id, 'status' => 'Non-Compliant']);
+    Compliance::factory()->create(['room_id' => $room->id, 'status' => 'Resolved']);
+
+    $this->withHeaders(apiAs($admin))
+        ->getJson('/api/admin/compliances/pending-count')
+        ->assertOk()
+        ->assertJsonPath('pending_compliances', 2);
+});
+
+it('returns zero pending compliances when none exist', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $room = Room::factory()->create();
+
+    Compliance::factory()->create(['room_id' => $room->id, 'status' => 'Resolved']);
+
+    $this->withHeaders(apiAs($admin))
+        ->getJson('/api/admin/compliances/pending-count')
+        ->assertOk()
+        ->assertJsonPath('pending_compliances', 0);
+});
+
+it('forbids guards from the pending compliance count', function () {
+    $guard = User::factory()->create(['role' => 'guard']);
+
+    $this->withHeaders(apiAs($guard))
+        ->getJson('/api/admin/compliances/pending-count')
+        ->assertStatus(403);
+});

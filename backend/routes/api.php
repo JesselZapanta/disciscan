@@ -78,6 +78,7 @@ Route::middleware('auth:api')->group(function () {
         Route::get('/student-logs/{student}', [StudentLogController::class, 'show']);
 
         Route::get('/student-violations', [StudentViolationController::class, 'index']);
+        Route::get('/student-violations/pending-count', [StudentViolationController::class, 'pendingCount']);
         Route::get('/student-violations/{student}', [StudentViolationController::class, 'show']);
         Route::post('/student-violations/{studentViolation}/resolve', [StudentViolationController::class, 'resolve']);
         Route::post('/student-violations/{student}/resolve-all', [StudentViolationController::class, 'resolveAll']);
@@ -85,6 +86,7 @@ Route::middleware('auth:api')->group(function () {
         Route::post('/student-violations/{student}/unresolve-all', [StudentViolationController::class, 'unresolveAll']);
 
         Route::get('/compliances', [ComplianceController::class, 'index']);
+        Route::get('/compliances/pending-count', [ComplianceController::class, 'pendingCount']);
         Route::get('/compliances/{compliance}', [ComplianceController::class, 'show']);
         Route::post('/compliances', [ComplianceController::class, 'store']);
         Route::match(['put', 'post'], '/compliances/{compliance}', [ComplianceController::class, 'update']);

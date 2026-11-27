@@ -7,6 +7,7 @@ use App\Http\Resources\Admin\StudentResource;
 use App\Models\Student;
 use App\Models\StudentViolation;
 use App\Models\ViolationType;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -40,6 +41,15 @@ class StudentViolationController extends Controller
             ->paginate($request->integer('per_page', 10));
 
         return StudentResource::collection($students);
+    }
+
+    public function pendingCount(Request $request): JsonResponse
+    {
+        $count = Student::query()
+            ->whereHas('violations', fn ($query) => $query->where('status', '!=', StudentViolation::STATUS_RESOLVED))
+            ->count();
+
+        return response()->json(['pending_students' => $count]);
     }
 
     public function show(Request $request, Student $student): array

@@ -42,6 +42,15 @@ class ComplianceController extends Controller
         return ComplianceResource::collection($compliances);
     }
 
+    public function pendingCount(Request $request): JsonResponse
+    {
+        $count = Compliance::query()
+            ->where('status', '!=', 'Resolved')
+            ->count();
+
+        return response()->json(['pending_compliances' => $count]);
+    }
+
     public function show(Compliance $compliance): ComplianceResource
     {
         $compliance->load(['room', 'photoEvidences']);

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { LayoutDashboard, BarChart3, ShieldCheck, Users, UserCheck, ListChecks, DoorOpen, TriangleAlert, CalendarDays, GraduationCap, History, FileWarning, Settings, ChevronDown } from 'lucide-react'
 import Logo from '../components/Logo.jsx'
@@ -6,6 +6,8 @@ import UserAvatar from '../components/UserAvatar.jsx'
 import SignOutButton from '../components/SignOutButton.jsx'
 import MobileBottomNav from '../components/MobileBottomNav.jsx'
 import { useAuth } from '../contexts/AuthContext.jsx'
+import { getPendingComplianceCount } from '../services/admin/compliance'
+import { getPendingStudentViolationCount } from '../services/admin/studentViolations'
 import { cn } from '@/lib/utils'
 
 const settingsItems = [
@@ -33,6 +35,36 @@ export default function AdminLayout() {
   const settingsPaths = settingsItems.map((item) => item.path)
   const settingsActive = settingsPaths.includes(location.pathname)
   const [settingsOpen, setSettingsOpen] = useState(settingsActive)
+  const [pendingCompliances, setPendingCompliances] = useState(0)
+  const [pendingViolations, setPendingViolations] = useState(0)
+
+  const refreshPendingCompliances = () => {
+    getPendingComplianceCount()
+      .then((count) => setPendingCompliances(count))
+      .catch(() => setPendingCompliances(0))
+  }
+
+  const refreshPendingViolations = () => {
+    getPendingStudentViolationCount()
+      .then((count) => setPendingViolations(count))
+      .catch(() => setPendingViolations(0))
+  }
+
+  useEffect(() => {
+    refreshPendingCompliances()
+    refreshPendingViolations()
+  }, [location.pathname])
+
+  useEffect(() => {
+    const onComplianceUpdated = () => refreshPendingCompliances()
+    const onStudentViolationUpdated = () => refreshPendingViolations()
+    window.addEventListener('compliance:updated', onComplianceUpdated)
+    window.addEventListener('student-violation:updated', onStudentViolationUpdated)
+    return () => {
+      window.removeEventListener('compliance:updated', onComplianceUpdated)
+      window.removeEventListener('student-violation:updated', onStudentViolationUpdated)
+    }
+  }, [])
   const mainItems = navItems.filter((item) => !settingsPaths.includes(item.path))
   const topItems = mainItems.filter((item) => item.path !== '/admin/reports')
   const reportsItem = mainItems.find((item) => item.path === '/admin/reports')
@@ -53,6 +85,9 @@ export default function AdminLayout() {
         <nav className="flex-1 px-3 py-5 space-y-1 text-sm overflow-y-auto overflow-x-hidden">
           {topItems.map((item) => {
             const isActive = location.pathname === item.path
+            const showComplianceBadge = item.path === '/admin/compliance' && pendingCompliances > 0
+            const showViolationsBadge = item.path === '/admin/student-violations' && pendingViolations > 0
+            const badgeCount = item.path === '/admin/compliance' ? pendingCompliances : pendingViolations
 
             return (
               <Link
@@ -67,6 +102,18 @@ export default function AdminLayout() {
               >
                 <item.icon className="h-4 w-4 shrink-0" />
                 {item.label}
+                {(showComplianceBadge || showViolationsBadge) && (
+                  <span
+                    className="ml-auto inline-flex items-center justify-center min-w-[20px] px-1.5 h-5 rounded-full bg-destructive text-white text-[10px] font-bold font-mono whitespace-nowrap"
+                    aria-label={
+                      item.path === '/admin/student-violations'
+                        ? `${badgeCount} students with pending violations`
+                        : `${badgeCount} pending compliance`
+                    }
+                  >
+                    {badgeCount}
+                  </span>
+                )}
               </Link>
             )
           })}

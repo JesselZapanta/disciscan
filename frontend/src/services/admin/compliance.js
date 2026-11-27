@@ -5,6 +5,11 @@ export async function listCompliances(params = {}) {
   return res.data
 }
 
+export async function getPendingComplianceCount() {
+  const res = await api.get('/admin/compliances/pending-count')
+  return res.data.pending_compliances ?? 0
+}
+
 export async function getCompliance(id) {
   const res = await api.get(`/admin/compliances/${id}`)
   return res.data.data

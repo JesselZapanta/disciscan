@@ -5,6 +5,11 @@ export async function listStudentViolations(params = {}) {
   return res.data
 }
 
+export async function getPendingStudentViolationCount() {
+  const res = await api.get('/admin/student-violations/pending-count')
+  return res.data.pending_students ?? 0
+}
+
 export async function getStudentViolations(id, params = {}) {
   const res = await api.get(`/admin/student-violations/${id}`, { params })
   return res.data
